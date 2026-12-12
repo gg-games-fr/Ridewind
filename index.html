@@ -235,6 +235,16 @@
   .dlg p{margin:0 0 8px;font-size:1.04rem;line-height:1.5}
   .dlg p.hi{font-weight:700}
   .dlg .ok{margin-top:14px;width:100%;height:50px;border:0;border-radius:14px;background:linear-gradient(180deg,#34e0fb,#12a9c8);color:#03222c;font:inherit;font-weight:700;font-size:1.05rem;cursor:pointer}
+
+  /* ===== Trace GPX ===== */
+  .addrow{display:flex;flex-wrap:wrap;gap:0 20px}
+  .gpxchip{display:flex;align-items:center;gap:10px;color:var(--ink)}
+  .gpxchip[hidden]{display:none}
+  .gpxchip .gi{color:#22d3ee;flex:none}
+  .gpxchip .gt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+  .gpxchip .gt b{font-size:.98rem}
+  .gpxchip .gt small{color:var(--mut);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .routecard.gpx .rows,.routecard.gpx .addrow{display:none}
 </style>
 </head>
 <body>
@@ -314,7 +324,12 @@
           <div id="viaBox" style="display:flex;flex-direction:column;gap:8px"></div>
           <div id="endBox"></div>
         </div>
-        <button type="button" class="addvia" id="addVia"><span data-ic="plus" data-sz="18"></span>Ajouter une étape</button>
+        <div class="addrow">
+          <button type="button" class="addvia" id="addVia"><span data-ic="plus" data-sz="18"></span>Ajouter une étape</button>
+          <button type="button" class="addvia" id="gpxBtn"><span data-ic="upload" data-sz="18"></span>Importer un GPX</button>
+        </div>
+        <div class="gpxchip" id="gpxChip" hidden></div>
+        <input type="file" id="gpxFile" accept=".gpx,.xml,application/gpx+xml,text/xml,application/octet-stream" hidden>
       </div>
       <div class="frow3">
         <div class="fcol"><span class="lb">Date</span><div class="fld date"><span data-ic="calendar" data-sz="18"></span><span class="dtxt" id="dateTxt"></span><input type="date" id="date"></div></div>
@@ -344,6 +359,7 @@
     <b>Graphique du résumé</b> : l'axe horizontal est la distance en km (vous roulez de gauche à droite). La <b>courbe</b> donne le vent de face en km/h : au-dessus du 0, le vent est de face ; en dessous, il est dans le dos. La <b>zone grise</b> est l'altitude en m (axe de droite, relevé sur un modèle de terrain d'environ 90 m de résolution : indicatif). Les <b>petites flèches</b> montrent comment le vent souffle par rapport à vous : <b>←</b> vent de face, <b>→</b> vent dans le dos, <b>↑ ↓</b> vent de travers ; leur couleur suit le niveau de difficulté. La bande rouge marque le pire passage (environ 2 km). Le temps perdu ne tient pas compte du relief.<br><br>
     <b>Boussole</b> : flèche rouge = vent (vers où il souffle), flèche bleue = votre cap moyen.<br><br>
     <b>Temps perdu</b> : estimation à puissance constante (cycliste + vélo 85 kg, vent ressenti ≈ 80 % du vent à 10 m, route plate). Ordre de grandeur uniquement, le dénivelé n'est pas pris en compte.<br><br>
+    <b>Trace GPX</b> : importez la trace exacte de votre parcours (Garmin Connect, Strava, Komoot…). Elle remplace l'itinéraire calculé : la carte la suit à la lettre, l'altitude vient du fichier s'il en contient, et la météo est relevée en plusieurs points le long du parcours (environ un tous les 12 km).<br><b>Partager vers Ridewind</b> : sur Android (Chrome), installez d'abord l'appli (menu ⋮ → Installer l'application). Ridewind apparaît alors dans le menu « Partager » : partagez un fichier GPX (Garmin Explore, Strava, Komoot, e-mail, Fichiers…) et la trace est chargée toute seule. Garmin Connect ne partage qu'un lien, qui ne peut pas être lu : passez par un fichier GPX.<br><br>
     Prévisions et altitudes Open-Meteo, itinéraire vélo OpenStreetMap, fonds de carte Esri / OSM.</div>
   </div>
 </div>
@@ -387,7 +403,8 @@
     clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
     arrowr: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
-    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>'
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    upload: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/>'
   };
   const ic = (n, s) => '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + IC[n] + '</svg>';
   $$('[data-ic]').forEach((e) => (e.innerHTML = ic(e.dataset.ic, +e.dataset.sz || 20)));
@@ -521,6 +538,91 @@
 
   function setStatus(msg, err) { const s = $('#status'); s.textContent = msg || ''; s.className = err ? 'err' : ''; }
 
+  /* ---------- Trace GPX ---------- */
+  let GPX = null;
+  function parseGPX(text, fname) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('Fichier GPX illisible');
+    let nodes = Array.from(doc.getElementsByTagName('trkpt'));
+    if (nodes.length < 2) nodes = Array.from(doc.getElementsByTagName('rtept'));
+    if (nodes.length < 2) nodes = Array.from(doc.getElementsByTagName('wpt'));
+    const raw = [];
+    nodes.forEach((n) => {
+      const la = parseFloat(n.getAttribute('lat')), lo = parseFloat(n.getAttribute('lon'));
+      if (!isFinite(la) || !isFinite(lo)) return;
+      const e = n.getElementsByTagName('ele')[0];
+      raw.push({ lat: la, lon: lo, ele: e ? parseFloat(e.textContent) : NaN });
+    });
+    if (raw.length < 2) throw new Error('Aucun point de trace trouvé dans ce GPX');
+    let L = 0;
+    for (let i = 1; i < raw.length; i++) L += hav([raw[i - 1].lon, raw[i - 1].lat], [raw[i].lon, raw[i].lat]);
+    if (L < 300) throw new Error('Trace trop courte (moins de 300 m)');
+    const minD = Math.max(15, L / 4000), keep = [raw[0]];
+    let last = raw[0];
+    for (let i = 1; i < raw.length; i++) {
+      const q = raw[i];
+      if (i === raw.length - 1 || hav([last.lon, last.lat], [q.lon, q.lat]) >= minD) { keep.push(q); last = q; }
+    }
+    const good = keep.filter((q) => isFinite(q.ele)).length;
+    let ele = null;
+    if (good >= keep.length * 0.8) {
+      let prev = keep.find((q) => isFinite(q.ele)).ele;
+      ele = keep.map((q) => { if (isFinite(q.ele)) prev = q.ele; return prev; });
+    }
+    const trk = doc.getElementsByTagName('trk')[0];
+    const nm = (trk && trk.getElementsByTagName('name')[0]) || (doc.getElementsByTagName('metadata')[0] && doc.getElementsByTagName('metadata')[0].getElementsByTagName('name')[0]);
+    const name = ((nm && nm.textContent.trim()) || String(fname || 'Trace').replace(/\.[^.]+$/, '')).slice(0, 60);
+    return { name, coords: keep.map((q) => [q.lon, q.lat]), ele, km: L / 1000 };
+  }
+  function elevFromGPX(g) {
+    if (!g || !g.ele) return null;
+    const c = g.coords, cum = [0];
+    for (let i = 1; i < c.length; i++) cum.push(cum[i - 1] + hav(c[i - 1], c[i]));
+    const Ld = cum[cum.length - 1], N = Math.max(2, Math.min(240, Math.round(Ld / 150) + 2)), d = [], z = [];
+    let j = 1;
+    for (let k = 0; k < N; k++) {
+      const dd = k / (N - 1) * Ld;
+      while (j < c.length - 1 && cum[j] < dd) j++;
+      const seg = cum[j] - cum[j - 1], f = seg > 0 ? Math.min(1, Math.max(0, (dd - cum[j - 1]) / seg)) : 0;
+      d.push(dd); z.push(g.ele[j - 1] + (g.ele[j] - g.ele[j - 1]) * f);
+    }
+    return { d, z };
+  }
+  function setGPX(g, persist) {
+    GPX = g;
+    $('.routecard').classList.toggle('gpx', !!g);
+    const chip = $('#gpxChip'); chip.hidden = !g;
+    if (g) {
+      const es = elevStats(elevFromGPX(g));
+      chip.innerHTML = '<span class="gi">' + ic('pin', 24) + '</span><div class="gt"><b>Trace GPX importée</b><small>' + esc(g.name) + ' · ' + g.km.toFixed(1) + ' km' + (es ? ' · D+ ' + r0(es.up) + ' m' : '') + '</small></div>' +
+        '<button type="button" class="tbtn" id="gpxChange">Changer</button><button type="button" class="tbtn sq" id="gpxDel" title="Retirer le GPX">✕</button>';
+    }
+    if (persist) { try { if (g) localStorage.setItem('ventvelo_gpx', JSON.stringify(g)); else localStorage.removeItem('ventvelo_gpx'); } catch (e) { /* ignoré */ } }
+  }
+  $('#gpxBtn').addEventListener('click', () => $('#gpxFile').click());
+  $('#gpxChip').addEventListener('click', (e) => {
+    if (e.target.closest('#gpxChange')) $('#gpxFile').click();
+    else if (e.target.closest('#gpxDel')) { setGPX(null, true); setStatus(''); }
+  });
+  function importGPXText(text, fname) {
+    const g = parseGPX(text, fname);
+    setGPX(g, true);
+    const a = g.coords[0], z = g.coords[g.coords.length - 1];
+    if (hav(a, z) < 500 && $('#roundtrip').checked) {
+      $('#roundtrip').checked = false; $('#t2wrap').style.visibility = 'hidden';
+      return 'Boucle détectée : « Aller-retour » désactivé (réactive-le si besoin).';
+    }
+    return '';
+  }
+  $('#gpxFile').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try { setStatus(importGPXText(await f.text(), f.name)); }
+    catch (err) { setStatus(err.message || 'GPX illisible', true); }
+  });
+  try { const g0 = JSON.parse(localStorage.getItem('ventvelo_gpx') || 'null'); if (g0 && g0.coords && g0.coords.length > 1) setGPX(g0, false); } catch (e) { /* ignoré */ }
+
   /* ---------- Itinéraire ---------- */
   async function getRoute(pts) {
     const coords = pts.map((p) => p.lon + ',' + p.lat).join(';');
@@ -546,30 +648,56 @@
   }
 
   /* ---------- Météo ---------- */
-  async function getWeather(lat, lon, date) {
+  async function getWeather(coords, total, date) {
     const d2 = new Date(Date.parse(date + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
-    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) +
+    const cum = [0];
+    for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + hav(coords[i - 1], coords[i]));
+    const L = cum[cum.length - 1] || 1, K = Math.max(1, Math.min(8, Math.round(L / 12000) + 1)), sp = [];
+    let j = 1;
+    for (let k = 0; k < K; k++) {
+      const d = K === 1 ? L / 2 : k / (K - 1) * L;
+      while (j < coords.length - 1 && cum[j] < d) j++;
+      const a = coords[j - 1], b = coords[j], seg = cum[j] - cum[j - 1], f = seg > 0 ? Math.min(1, Math.max(0, (d - cum[j - 1]) / seg)) : 0;
+      sp.push({ fd: d, lat: a[1] + (b[1] - a[1]) * f, lon: a[0] + (b[0] - a[0]) * f });
+    }
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + sp.map((q) => q.lat.toFixed(4)).join(',') + '&longitude=' + sp.map((q) => q.lon.toFixed(4)).join(',') +
       '&hourly=temperature_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code' +
       '&wind_speed_unit=kmh&timezone=auto&start_date=' + date + '&end_date=' + d2;
     const r = await fetch(url);
-    const j = await r.json();
-    if (j.error) throw new Error('Météo : ' + j.reason);
-    const h = j.hourly, z = (a) => a.map((x) => (x == null ? 0 : x));
-    return {
-      t0: Date.parse(h.time[0] + ':00Z') / 60000, n: h.time.length,
-      spd: z(h.wind_speed_10m), dir: z(h.wind_direction_10m), gust: z(h.wind_gusts_10m),
-      temp: z(h.temperature_2m), app: z(h.apparent_temperature), rain: z(h.precipitation), pop: z(h.precipitation_probability), code: z(h.weather_code)
-    };
+    const jr = await r.json();
+    const arr = Array.isArray(jr) ? jr : [jr];
+    if (arr[0].error) throw new Error('Météo : ' + arr[0].reason);
+    const z = (a) => a.map((x) => (x == null ? 0 : x));
+    const pts = arr.map((o, i) => {
+      const h = o.hourly;
+      return { fd: sp[i].fd, spd: z(h.wind_speed_10m), dir: z(h.wind_direction_10m), gust: z(h.wind_gusts_10m), temp: z(h.temperature_2m),
+        app: z(h.apparent_temperature), rain: z(h.precipitation), pop: z(h.precipitation_probability), code: z(h.weather_code) };
+    });
+    const mi = pts.reduce((m, q, i) => (Math.abs(q.fd - L / 2) < Math.abs(pts[m].fd - L / 2) ? i : m), 0), h0 = arr[0].hourly;
+    return Object.assign({}, pts[mi], { t0: Date.parse(h0.time[0] + ':00Z') / 60000, n: h0.time.length, pts });
   }
 
   let CTX = null, W = null;
-  function windAt(t) {
+  function windAt(t, fd) {
     const f = Math.max(0, Math.min(W.n - 1, (t - W.t0) / 60));
     const i = Math.min(Math.floor(f), W.n - 2), w = f - i;
-    const L = (a) => a[i] * (1 - w) + a[i + 1] * w;
-    const U = (k) => -W.spd[k] * Math.sin(rad(W.dir[k])), V = (k) => -W.spd[k] * Math.cos(rad(W.dir[k]));
-    const u = U(i) * (1 - w) + U(i + 1) * w, v = V(i) * (1 - w) + V(i + 1) * w;
-    return { u, v, speed: Math.hypot(u, v), dir: (deg(Math.atan2(-u, -v)) + 360) % 360, gust: L(W.gust), temp: L(W.temp) };
+    const one = (S) => {
+      const L = (a) => a[i] * (1 - w) + a[i + 1] * w;
+      const U = (k) => -S.spd[k] * Math.sin(rad(S.dir[k])), V = (k) => -S.spd[k] * Math.cos(rad(S.dir[k]));
+      return { u: U(i) * (1 - w) + U(i + 1) * w, v: V(i) * (1 - w) + V(i + 1) * w, gust: L(S.gust), temp: L(S.temp) };
+    };
+    const P = W.pts;
+    let r;
+    if (fd == null || !P || P.length < 2) r = one(W);
+    else {
+      let a = 0, b = 0, x = 0;
+      if (fd <= P[0].fd) { a = b = 0; }
+      else if (fd >= P[P.length - 1].fd) { a = b = P.length - 1; }
+      else { for (let k = 0; k < P.length - 1; k++) if (fd >= P[k].fd && fd <= P[k + 1].fd) { a = k; b = k + 1; x = (fd - P[k].fd) / ((P[k + 1].fd - P[k].fd) || 1); break; } }
+      const A = one(P[a]), B = one(P[b]);
+      r = { u: A.u * (1 - x) + B.u * x, v: A.v * (1 - x) + B.v * x, gust: A.gust * (1 - x) + B.gust * x, temp: A.temp * (1 - x) + B.temp * x };
+    }
+    return { u: r.u, v: r.v, speed: Math.hypot(r.u, r.v), dir: (deg(Math.atan2(-r.u, -r.v)) + 360) % 360, gust: r.gust, temp: r.temp };
   }
 
   /* ---------- Vitesse à puissance constante ---------- */
@@ -585,11 +713,11 @@
 
   /* ---------- Analyse d'un trajet ---------- */
   function analyze(prof, start, speed) {
-    const v0 = speed / 3.6, P0 = powerAt(v0, 0);
+    const rev = prof === CTX.profBack, v0 = speed / 3.6, P0 = powerAt(v0, 0);
     let t = start, sH = 0, sW = 0, face = 0, dos = 0, cote = 0, maxG = 0, sx = 0, sy = 0;
     const out = [];
     for (const s of prof.segs) {
-      const w = windAt(t), b = rad(s.brg);
+      const w = windAt(t, rev ? prof.total - (s.cum + s.len / 2) : s.cum + s.len / 2), b = rad(s.brg);
       const head = -(w.u * Math.sin(b) + w.v * Math.cos(b));
       const v = solveSpeed(P0, FELT * head / 3.6, v0);
       const dt = s.len / v / 60;
@@ -1056,22 +1184,27 @@
   async function run() {
     const btn = $('#go'); btn.disabled = true;
     try {
-      setStatus('Recherche des lieux…');
-      const pts = [await places.start.resolve('Départ')];
-      for (const v of places.vias) { if (v.sel || v.el.querySelector('input').value.trim()) pts.push(await v.resolve('Étape')); }
-      pts.push(await places.end.resolve('Arrivée'));
       const date = $('#date').value;
+      let pts, route;
+      if (GPX) {
+        const c = GPX.coords, a0 = c[0], z0 = c[c.length - 1];
+        pts = [{ name: 'Départ', lat: a0[1], lon: a0[0] }, { name: 'Arrivée', lat: z0[1], lon: z0[0] }];
+        route = { coords: c, routed: true };
+      } else {
+        setStatus('Recherche des lieux…');
+        pts = [await places.start.resolve('Départ')];
+        for (const v of places.vias) { if (v.sel || v.el.querySelector('input').value.trim()) pts.push(await v.resolve('Étape')); }
+        pts.push(await places.end.resolve('Arrivée'));
+      }
       if (!date) throw new Error('Choisissez une date');
-      setStatus('Calcul de l\'itinéraire à vélo…');
-      const route = await getRoute(pts);
+      if (!GPX) { setStatus('Calcul de l\'itinéraire à vélo…'); route = await getRoute(pts); }
       const profGo = buildProfile(route.coords), profBack = buildProfile(route.coords.slice().reverse());
       if (!profGo.total) throw new Error('Départ et arrivée identiques ?');
       setStatus('Prévisions de vent et relevé d\'altitude…');
-      const m = route.coords[Math.floor(route.coords.length / 2)];
-      const [wx, el] = await Promise.all([getWeather(m[1], m[0], date), getElevation(route.coords)]);
+      const [wx, el] = await Promise.all([getWeather(route.coords, profGo.total, date), Promise.resolve(GPX && elevFromGPX(GPX)).then((e) => e || getElevation(route.coords))]);
       const elBack = el ? { d: el.d.map((d) => profGo.total - d).reverse(), z: el.z.slice().reverse() } : null;
       CTX = { pts, routed: route.routed, profGo, profBack, W: wx, date, elevGo: el, elevBack: elBack };
-      try { localStorage.setItem('ventvelo', JSON.stringify({ pts, t1: $('#t1').value, t2: $('#t2').value, speed: $('#speed').value, rt: $('#roundtrip').checked })); } catch (e) { /* ignoré */ }
+      try { localStorage.setItem('ventvelo', JSON.stringify({ pts: GPX ? undefined : pts, t1: $('#t1').value, t2: $('#t2').value, speed: $('#speed').value, rt: $('#roundtrip').checked })); } catch (e) { /* ignoré */ }
       setStatus('');
       legSel = 0;
       hStart = (+($('#t1').value || '09:00').slice(0, 2)) - 1;
@@ -1083,6 +1216,36 @@
     } finally { btn.disabled = false; }
   }
   $('#go').addEventListener('click', run);
+
+  /* ---------- Réception d'un partage (menu « Partager » du téléphone) ---------- */
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  async function receiveShared() {
+    if (!/[?&]shared=/.test(location.search)) return;
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignoré */ }
+    openSheet('#sheet');
+    try {
+      const cache = await caches.open('ridewind-share');
+      const mr = await cache.match('shared-meta'), meta = mr ? await mr.json() : {};
+      const fr = await cache.match('shared-file');
+      let text = fr ? await fr.text() : null, name = meta.name || 'Trace partagée';
+      await cache.delete('shared-file'); await cache.delete('shared-meta');
+      if (!text) {
+        const m = [meta.url, meta.text, meta.title].filter(Boolean).join(' ').match(/https?:\/\/[^\s"'<>]+/);
+        if (!m) throw new Error('Rien à importer dans ce partage.');
+        const link = m[0];
+        try {
+          const t = await (await fetch(link)).text();
+          if (!/<gpx[\s>]/i.test(t)) throw new Error('pas un GPX');
+          text = t; name = link.split('/').pop().split('?')[0] || name;
+        } catch (e) {
+          if (/garmin|gar\.mn/i.test(link)) throw new Error('Garmin Connect ne partage ici qu\'un lien vers le parcours, que Ridewind ne peut pas lire. Exporte-le en GPX (Garmin Connect sur ordinateur : ⋮ → Télécharger le fichier GPX, ou application Garmin Explore → Partager), puis partage ce fichier vers Ridewind.');
+          throw new Error('Ce lien ne donne pas directement un fichier GPX. Partage plutôt le fichier GPX lui-même.');
+        }
+      }
+      setStatus(importGPXText(text, name) || 'Trace reçue ✓ Choisis la date et les heures, puis touche « Calculer le vent ».');
+    } catch (err) { setStatus(err.message || 'Partage illisible', true); }
+  }
+  receiveShared();
 })();
 </script>
 </body>

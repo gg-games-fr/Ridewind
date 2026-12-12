@@ -4,13 +4,22 @@ Application web (un seul `index.html`) pour savoir quel vent tu auras sur tes so
 
 ## Utilisation
 
+- **Trace GPX** : dans « Ma sortie », touche **Importer un GPX** (export Garmin Connect, Strava, Komoot…). La carte suit ta trace exacte, l'altitude vient du fichier et la météo est relevée en plusieurs points le long du parcours (environ un tous les 12 km). Une boucle (départ ≈ arrivée) désactive automatiquement l'aller-retour.
+
 - **Résumé** : comparaison aller / retour, boussole, graphique altitude (orange) + vent (bleu), pire passage.
 - **Vent** et **Météo** : tableau heure par heure, pour choisir la meilleure heure de départ.
 - **Carte** : itinéraire coloré selon le vent de face.
 
+## Partager un GPX vers Ridewind (Android)
+
+1. Ouvre le site dans **Chrome** et installe-le : menu ⋮ → **Installer l'application**.
+2. Dans n'importe quelle appli (Fichiers, Garmin Explore, Strava, Komoot, e-mail…), partage un **fichier GPX** : Ridewind apparaît dans le menu « Partager » et la trace se charge toute seule.
+
+Limites : le partage vers une appli web n'existe pas sur iPhone/Safari. Et **Garmin Connect ne partage qu'un lien** vers le parcours (pas de fichier) : Ridewind ne peut pas le lire. Exporte plutôt le parcours en GPX (Garmin Connect sur ordinateur : ⋮ → Télécharger le fichier GPX, ou Garmin Explore → Partager) puis partage ce fichier.
+
 ## Publier sur GitHub Pages
 
-1. Mets `index.html`, `manifest.webmanifest`, `icon-192.png` et `icon-512.png` à la racine du dépôt.
+1. Mets `index.html`, `sw.js`, `manifest.webmanifest`, `icon-192.png` et `icon-512.png` à la racine du dépôt.
 2. Sur GitHub : **Settings → Pages → Build and deployment → Deploy from a branch**, branche `main`, dossier `/ (root)`.
 3. Le site est disponible après une minute environ sur `https://<ton-pseudo>.github.io/<nom-du-depot>/`.
 
