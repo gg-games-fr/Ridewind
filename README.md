@@ -9,6 +9,7 @@ Application web (un seul `index.html`) pour savoir quel vent tu auras sur tes so
 - **Résumé** : comparaison aller / retour, boussole, graphique altitude (orange) + vent (bleu), pire passage.
 - **Vent** et **Météo** : tableau heure par heure, pour choisir la meilleure heure de départ.
 - **Carte** : itinéraire coloré selon le vent de face.
+- **Pneus** : pression conseillée avant / arrière selon ton poids, la largeur des pneus, tubeless ou chambre à air, confort ou performance, et la météo de ta sortie (route sèche, humide ou mouillée), avec l'explication des valeurs.
 
 ## Partager un GPX vers Ridewind (Android)
 

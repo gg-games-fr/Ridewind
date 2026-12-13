@@ -43,7 +43,7 @@
   .view{position:absolute;inset:0;display:none;flex-direction:column;gap:8px;padding:4px 14px 8px;min-height:0;overflow:hidden}
   .view.on{display:flex}
 
-  nav{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:rgba(8,13,21,.85);backdrop-filter:blur(8px);padding-bottom:env(safe-area-inset-bottom)}
+  nav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:rgba(8,13,21,.85);backdrop-filter:blur(8px);padding-bottom:env(safe-area-inset-bottom)}
   nav button{position:relative;border:0;background:none;color:var(--mut);padding:9px 0 8px;font:inherit;font-size:.72rem;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
   nav button.on{color:#fff;font-weight:600}
   nav button.on::before{content:"";position:absolute;top:-1px;left:50%;width:46px;height:3px;margin-left:-23px;border-radius:0 0 3px 3px;background:var(--acc);box-shadow:0 0 12px var(--acc)}
@@ -245,6 +245,31 @@
   .gpxchip .gt b{font-size:.98rem}
   .gpxchip .gt small{color:var(--mut);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .routecard.gpx .rows,.routecard.gpx .addrow{display:none}
+
+  /* ===== Pression des pneus ===== */
+  .tscroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:6px}
+  .tscroll[hidden]{display:none}
+  .tlab{font-size:.8rem;color:var(--mut);margin:2px 2px 5px}
+  .seg{display:flex;gap:6px}
+  .seg button,.wchips button{flex:1;min-width:0;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);border-radius:12px;height:42px;font:inherit;font-weight:600;font-size:.88rem;cursor:pointer;padding:0 6px}
+  .seg button.on,.wchips button.on{border-color:var(--acc);background:rgba(34,184,216,.16);color:#fff;box-shadow:0 0 0 1px rgba(34,184,216,.35)}
+  .wchips{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .wchips button{height:40px}
+  .trow2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tnote{font-size:.8rem;color:var(--mut);line-height:1.35;margin:0 2px}
+  .tnote b{color:#cdd7e6}
+  .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tbox{text-align:center;padding:12px 8px}
+  .tbox small{display:block;color:var(--mut);font-size:.78rem;letter-spacing:.6px;font-weight:600}
+  .tbig{font-size:2.5rem;font-weight:800;line-height:1.1;margin-top:2px}
+  .tbig span{font-size:1rem;font-weight:600;color:var(--mut);margin-left:3px}
+  .tsub{color:#cdd7e6;font-size:.95rem;margin-top:1px}
+  .why{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+  .why li{font-size:.82rem;line-height:1.35;color:#cdd7e6;padding-left:12px;border-left:3px solid rgba(255,255,255,.14)}
+  .why li b{color:var(--ink)}
+  .why li.k-wx{border-left-color:var(--lc)}
+  .more{margin-top:9px;font-size:.84rem;color:#cdd7e6}.more summary{cursor:pointer;color:#22d3ee;font-weight:600}.more p{margin:6px 0 0;line-height:1.4}
+  .calcline{font-size:.76rem;color:var(--mut);line-height:1.35;margin-top:2px}
 </style>
 </head>
 <body>
@@ -291,6 +316,12 @@
       <div id="map"></div>
       <div id="profile"></div>
     </section>
+    <!-- Pression des pneus -->
+    <section class="view" id="v-tyre">
+      <div class="vhead"><b><span data-ic="tyre" data-sz="20"></span>Pression des pneus</b><button class="tbtn" id="tyreBack" hidden>◀ Modifier</button></div>
+      <div id="tyreForm" class="tscroll"></div>
+      <div id="tyreRes" class="tscroll" hidden></div>
+    </section>
   </div>
 
   <nav>
@@ -298,6 +329,7 @@
     <button data-v="vent"><span data-ic="windsock" data-sz="24"></span>Vent</button>
     <button data-v="meteo"><span data-ic="cloudsun" data-sz="24"></span>Météo</button>
     <button data-v="map"><span data-ic="map" data-sz="24"></span>Carte</button>
+    <button data-v="tyre"><span data-ic="tyre" data-sz="24"></span>Pneus</button>
   </nav>
 </div>
 
@@ -404,7 +436,8 @@
     calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
     arrowr: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
-    upload: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/>'
+    upload: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/>',
+    tyre: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5"/><path d="M12 2.500v4.500M12 17v4.500M2.500 12H7M17 12h4.500" stroke-opacity=".55"/>'
   };
   const ic = (n, s) => '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + IC[n] + '</svg>';
   $$('[data-ic]').forEach((e) => (e.innerHTML = ic(e.dataset.ic, +e.dataset.sz || 20)));
@@ -788,6 +821,7 @@
     curView = v;
     $$('.view').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v));
     $$('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    if (v === 'tyre') tyreInit();
     if (CTX) {
       if (v === 'vent' || v === 'meteo') renderHours();
       if (v === 'map') setTimeout(drawMap, 30);
@@ -1134,6 +1168,128 @@
     requestAnimationFrame(renderSumChart);
     drawMap();
   }
+
+  /* ---------- Pression des pneus ---------- */
+  const TY = { kg: 75, bike: 9, w: 28, type: 'tubeless', style: 'equilibre', mode: 'auto' };
+  try { Object.assign(TY, JSON.parse(localStorage.getItem('ventvelo_tyre') || '{}')); } catch (e) { /* ignoré */ }
+  TY.mode = 'auto';
+  const TY_WIDTHS = [23, 25, 28, 30, 32, 35, 38, 40, 45];
+  const tySave = () => { try { const o = Object.assign({}, TY); delete o.mode; localStorage.setItem('ventvelo_tyre', JSON.stringify(o)); } catch (e) { /* ignoré */ } };
+  const f1 = (x) => x.toFixed(1).replace('.', ',');
+  const f2 = (x) => x.toFixed(2).replace('.', ',');
+  const toBar = (psi) => psi * 0.0689476;
+  const TY_K = 272.6, TY_EXP = 1.6;           // modèle : pression (psi) = K × charge (kg) / largeur(mm)^1,6
+  const tyBase = (load, w) => TY_K * load / Math.pow(w, TY_EXP);
+
+  /* Météo de la sortie calculée par Ridewind : pluie avant et pendant la sortie, risque, températures */
+  function outingWeather() {
+    if (!CTX || !LEGS.length) return null;
+    const Wd = CTX.W, n = Wd.n, t0 = Wd.t0;
+    const idx = (m) => Math.max(0, Math.min(n - 1, Math.floor((m - t0) / 60)));
+    const sMin = Math.min(...LEGS.map((a) => a.start)), eMax = Math.max(...LEGS.map((a) => a.end));
+    const i0 = idx(sMin), i1 = idx(eMax);
+    let pre = 0, during = 0, pop = 0, tmin = 99, tmax = -99;
+    for (let k = Math.max(0, i0 - 3); k < i0; k++) pre += Wd.rain[k];
+    for (let k = i0; k <= i1; k++) { during += Wd.rain[k]; pop = Math.max(pop, Wd.pop[k]); tmin = Math.min(tmin, Wd.temp[k]); tmax = Math.max(tmax, Wd.temp[k]); }
+    const tot = pre + during;
+    const cond = (tot >= 0.6 || (pop >= 70 && during >= 0.2)) ? 'wet' : (tot >= 0.1 || pop >= 40) ? 'damp' : 'dry';
+    return { pre, during, pop, tmin, tmax, cond, from: fmt(sMin), to: fmt(eMax) };
+  }
+  const COND = {
+    dry:  { label: 'Route sèche',    cls: 'good', f: 1 },
+    damp: { label: 'Route humide',   cls: 'yel',  f: 0.96 },
+    wet:  { label: 'Route mouillée', cls: 'cool', f: 0.92 }
+  };
+  const STYLE = { confort: { label: 'Confort', f: 0.94 }, equilibre: { label: 'Équilibré', f: 1 }, performance: { label: 'Performance', f: 1.06 } };
+
+  function tyreInit() {
+    const ow = outingWeather();
+    const cur = (TY.mode === 'auto' && !ow) ? 'dry' : TY.mode;
+    const seg = (key, items) => '<div class="seg">' + items.map((it) => '<button type="button" data-k="' + key + '" data-v="' + it[0] + '"' + (String(key === 'mode' ? cur : TY[key]) === String(it[0]) ? ' class="on"' : '') + '>' + it[1] + '</button>').join('') + '</div>';
+    const modes = (ow ? [['auto', 'Ma sortie']] : []).concat([['dry', 'Sèche'], ['damp', 'Humide'], ['wet', 'Mouillée']]);
+    let auto = '';
+    if (cur === 'auto' && ow) auto = '<p class="tnote">Ridewind prévoit : <b>' + COND[ow.cond].label.toLowerCase() + '</b> de ' + ow.from + ' à ' + ow.to + (ow.pre + ow.during > 0.05 ? ' (' + f1(ow.pre + ow.during) + ' mm)' : '') + ', risque de pluie jusqu\'à ' + r0(ow.pop) + ' %.</p>';
+    else if (!ow) auto = '<p class="tnote">Calcule d\'abord une sortie pour que Ridewind choisisse sec ou mouillé selon la météo prévue.</p>';
+    $('#tyreForm').innerHTML =
+      '<div><div class="tlab">Conditions de route</div>' + seg('mode', modes) + auto + '</div>' +
+      '<div class="trow2"><div><div class="tlab">Poids du cycliste (kg)</div><div class="fld" style="height:42px"><input type="number" id="tKg" inputmode="decimal" min="30" max="200" value="' + TY.kg + '"></div></div>' +
+      '<div><div class="tlab">Vélo + équipement (kg)</div><div class="fld" style="height:42px"><input type="number" id="tBike" inputmode="decimal" min="5" max="40" value="' + TY.bike + '"></div></div></div>' +
+      '<div><div class="tlab">Largeur des pneus (mm)</div><div class="wchips">' + TY_WIDTHS.map((w) => '<button type="button" data-k="w" data-v="' + w + '"' + (TY.w === w ? ' class="on"' : '') + '>' + w + '</button>').join('') + '</div></div>' +
+      '<div><div class="tlab">Type de montage</div>' + seg('type', [['tubeless', 'Tubeless'], ['tube', 'Chambre à air']]) + '</div>' +
+      '<div><div class="tlab">Ce que tu recherches</div>' + seg('style', [['confort', 'Confort'], ['equilibre', 'Équilibré'], ['performance', 'Performance']]) + '</div>' +
+      '<p class="tnote" id="tyreMsg"></p>' +
+      '<button type="button" class="primary" id="tyreGo">Calculer la pression</button>';
+    $('#tyreForm').hidden = false; $('#tyreRes').hidden = true; $('#tyreBack').hidden = true;
+  }
+
+  function tyreShow() {
+    const ow = outingWeather();
+    const mode = TY.mode === 'auto' && ow ? ow.cond : (TY.mode === 'auto' ? 'dry' : TY.mode);
+    const C = COND[mode], S = STYLE[TY.style], tube = TY.type === 'tube', fType = tube ? 1.10 : 1;
+    const m = TY.kg + TY.bike, fAll = fType * S.f * C.f;
+    const minPsi = tube ? 25 : 15, lim = (x) => Math.max(minPsi, Math.min(120, x));
+    const bR = tyBase(0.55 * m, TY.w), bF = tyBase(0.45 * m, TY.w);
+    const R = lim(bR * fAll), F = lim(bF * fAll);
+    const b25 = toBar(tyBase(0.55 * m, 25)), b35 = toBar(tyBase(0.55 * m, 35));
+
+    const kg = (x) => (Number.isInteger(x) ? String(x) : f1(x));
+    let wx;
+    if (TY.mode === 'auto' && ow) {
+      const parts = [];
+      if (ow.during > 0.05) parts.push(f1(ow.during) + ' mm de pluie prévus pendant ta sortie (' + ow.from + ' → ' + ow.to + ')');
+      if (ow.pre > 0.05) parts.push(f1(ow.pre) + ' mm tombés dans les 3 h avant le départ (route encore mouillée au début)');
+      if (mode === 'dry') wx = 'Aucune pluie notable prévue (risque maximal ' + r0(ow.pop) + ' %) ni avant le départ.';
+      else wx = (parts.join(' et ') || 'Risque de pluie de ' + r0(ow.pop) + ' %') + '.';
+    } else wx = 'Tu as indiqué : ' + C.label.toLowerCase() + '.';
+    const wxShort = {
+      dry: 'L\'adhérence est bonne : on garde la pression de base.',
+      damp: 'Le pneu un peu plus souple s\'accroche mieux sur les passages gras.',
+      wet: 'Le caoutchouc adhère moins sur le mouillé : un pneu plus souple épouse mieux la route (virages, freinage).'
+    }[mode];
+    const wxLong = {
+      dry: 'Sur le sec, un pneu assez ferme se déforme moins et roule plus facilement sur une route lisse. Mais trop gonflé, il rebondit sur les aspérités, vibre davantage et adhère moins : la valeur de base est le bon compromis. Repère : humide −4 %, mouillée −8 %.',
+      damp: 'Quand la route est humide par endroits ou risque de le devenir, on baisse d\'environ 4 % : la surface de contact augmente un peu, ce qui aide sur les marquages, les feuilles et les passages gras. Repère : sèche = base, mouillée −8 %.',
+      wet: 'Sur route mouillée, un film d\'eau réduit l\'adhérence. Un pneu plus souple (environ 8 % de moins) s\'écrase davantage, épouse mieux les aspérités et chasse mieux l\'eau. Le léger surcroît de résistance au roulement ne pèse rien face au gain de sécurité. Repère : humide −4 %, sèche = base.'
+    }[mode];
+    const items = [
+      '<li class="k-wx ' + C.cls + '"><b>' + C.label + ' (' + (C.f === 1 ? 'valeur de base' : '−' + r0((1 - C.f) * 100) + ' %') + ').</b> ' + wx + ' ' + wxShort + '</li>',
+      '<li><b>Poids : ' + kg(m) + ' kg au total</b> (' + kg(TY.kg) + ' + ' + kg(TY.bike) + '). Plus de charge, plus de pression ; l\'arrière porte environ 55 % du poids.</li>',
+      '<li><b>Largeur : ' + TY.w + ' mm.</b> Plus large, moins de pression pour la même charge (base arrière : ' + f1(b25) + ' bar en 25 mm, ' + f1(b35) + ' bar en 35 mm).</li>',
+      '<li><b>' + (tube ? 'Chambre à air (+10 %).' : 'Tubeless (référence).') + '</b> ' + (tube ? 'Trop bas, la chambre peut se pincer (crevaison « serpent ») : environ 10 % de plus qu\'en tubeless.' : 'Pas de chambre à pincer : on peut rouler plus bas (confort, adhérence).') + '</li>',
+      '<li><b>' + S.label + (S.f === 1 ? '.' : ' (' + (S.f > 1 ? '+' : '−') + r0(Math.abs(S.f - 1) * 100) + ' %).') + '</b> ' + ({
+        confort: 'Plus souple : vibrations absorbées, un peu moins de rendement sur lisse.',
+        equilibre: 'Bon compromis pour la plupart des sorties.',
+        performance: 'Plus ferme : plus de nerf sur lisse, mais plus de vibrations.'
+      }[TY.style]) + '</li>'
+    ];
+    if (TY.mode === 'auto' && ow && ow.tmin <= 2) items.push('<li><b>Attention au gel :</b> ' + r0(ow.tmin) + ' °C prévus. Une pression adaptée ne compense pas le verglas : prudence dans les zones ombragées.</li>');
+    if (TY.mode === 'auto' && ow && ow.tmin < 10) { const loss = Math.max(0, (20 - ow.tmin) / 3); items.push('<li><b>Froid (' + r0(ow.tmin) + ' °C).</b> La pression baisse d\'environ 1 % tous les 3 °C : gonfle dehors (sinon environ −' + r0(loss) + ' % une fois sorti).</li>'); }
+    $('#tyreRes').innerHTML =
+      '<span class="pillx ' + C.cls + '" style="align-self:flex-start;font-size:.84rem;padding:4px 12px">' + C.label + ' · ' + TY.w + ' mm ' + (tube ? 'chambre à air' : 'tubeless') + ' · ' + S.label.toLowerCase() + '</span>' +
+      '<div class="tgrid"><div class="card tbox swirl"><small>AVANT</small><div class="tbig">' + f1(toBar(F)) + '<span>bar</span></div><div class="tsub">' + r0(F) + ' psi</div></div>' +
+      '<div class="card tbox swirl"><small>ARRIÈRE</small><div class="tbig">' + f1(toBar(R)) + '<span>bar</span></div><div class="tsub">' + r0(R) + ' psi</div></div></div>' +
+      '<div class="card"><div class="ctitle">Pourquoi ces valeurs ?</div><ul class="why">' + items.join('') + '</ul>' +
+      '<details class="more"><summary>En savoir plus et détail du calcul</summary><p>' + wxLong + '</p>' +
+      '<p class="calcline">Calcul arrière : base ' + f2(toBar(bR)) + ' bar × ' + f2(fType) + ' (montage) × ' + f2(S.f) + ' (style) × ' + f2(C.f) + ' (route) = ' + f2(toBar(bR * fAll)) + ' bar.</p></details>' +
+      '</div>' +
+      '<p class="tnote">Valeurs indicatives (modèle simplifié). Ne dépasse jamais la pression maximale du pneu et de la jante ; ajuste par pas de 0,2 bar selon ton ressenti.</p>';
+    $('#tyreForm').hidden = true; $('#tyreRes').hidden = false; $('#tyreBack').hidden = false;
+    $('#tyreRes').scrollTop = 0;
+  }
+  $('#v-tyre').addEventListener('input', (e) => {
+    if (e.target.id === 'tKg') TY.kg = parseFloat(e.target.value);
+    if (e.target.id === 'tBike') TY.bike = parseFloat(e.target.value);
+  });
+  $('#v-tyre').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]');
+    if (b) { const k = b.dataset.k; TY[k] = k === 'w' ? +b.dataset.v : b.dataset.v; tySave(); tyreInit(); return; }
+    if (e.target.closest('#tyreBack')) { tyreInit(); return; }
+    if (e.target.closest('#tyreGo')) {
+      if (!(TY.kg >= 30 && TY.kg <= 200)) { $('#tyreMsg').textContent = 'Indique un poids de cycliste entre 30 et 200 kg.'; $('#tyreMsg').style.color = '#f87171'; return; }
+      if (!(TY.bike >= 5 && TY.bike <= 40)) { $('#tyreMsg').textContent = 'Indique le poids du vélo et de l\'équipement entre 5 et 40 kg.'; $('#tyreMsg').style.color = '#f87171'; return; }
+      tySave(); tyreShow();
+    }
+  });
 
   /* ---------- Commentaire humoristique ---------- */
   const hm = (m) => { const mm = ((m % 1440) + 1440) % 1440, h = Math.floor(mm / 60), n = Math.round(mm % 60); return h + 'h' + (n ? String(n).padStart(2, '0') : ''); };
