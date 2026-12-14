@@ -331,6 +331,7 @@
         <button class="pchip on" data-k="water" style="--pc:#38bdf8" title="Points d'eau (fontaines, sources, robinets)">💧 …</button>
         <button class="pchip on" data-k="cem" style="--pc:#a78bfa" title="Cimetières (robinet d'eau, toilettes)">✝ …</button>
         <button class="pchip on" data-k="pizza" style="--pc:#fb923c" title="Pizzerias">🍕 …</button>
+        <button class="pchip on" data-k="bakery" style="--pc:#facc15" title="Boulangeries">🥖 …</button>
         <button class="tbtn" id="poiList" title="Liste des points">Liste</button>
       </div>
       <div id="map"></div>
@@ -421,7 +422,7 @@
     <b>Boussole</b> : flèche rouge = vent (vers où il souffle), flèche bleue = votre cap moyen.<br><br>
     <b>Temps perdu</b> : estimation à puissance constante (cycliste + vélo 85 kg, vent ressenti ≈ 80 % du vent à 10 m, route plate). Ordre de grandeur uniquement, le dénivelé n'est pas pris en compte.<br><br>
     <b>Trace GPX</b> : importez la trace exacte de votre parcours (Garmin Connect, Strava, Komoot…). Elle remplace l'itinéraire calculé : la carte la suit à la lettre, l'altitude vient du fichier s'il en contient, et la météo est relevée en plusieurs points le long du parcours (environ un tous les 12 km).<br><b>Partager vers Ridewind</b> : sur Android (Chrome), installez d'abord l'appli (menu ⋮ → Installer l'application). Ridewind apparaît alors dans le menu « Partager » : partagez un fichier GPX (Garmin Explore, Strava, Komoot, e-mail, Fichiers…) et la trace est chargée toute seule. Garmin Connect ne partage qu'un lien, qui ne peut pas être lu : passez par un fichier GPX.<br><br>
-    <b>Points d'eau et pizzerias</b> (onglet Carte) : 💧 fontaines, sources, robinets et points d'eau potable, ✝ cimetières (presque toujours un robinet, souvent gratuit, parfois non potable : vérifiez l'affichage), 🍕 pizzerias. Ils viennent d'OpenStreetMap, une base collaborative : certains points manquent ou ont disparu, et les horaires ne sont pas toujours renseignés. L'hiver, beaucoup de fontaines sont coupées. Les points affichés sont à moins de 250 à 500 m du tracé.<br><br>
+    <b>Points d'eau et pizzerias</b> (onglet Carte) : 💧 fontaines, sources, robinets et points d'eau potable, ✝ cimetières (presque toujours un robinet, souvent gratuit, parfois non potable : vérifiez l'affichage), 🍕 pizzerias, 🥖 boulangeries. Ils viennent d'OpenStreetMap, une base collaborative : certains points manquent ou ont disparu, et les horaires ne sont pas toujours renseignés. L'hiver, beaucoup de fontaines sont coupées. Les points affichés sont à moins de 250 à 500 m du tracé. Les données sont les mêmes que celles de l'appli Don't die dry (OpenStreetMap).<br><br>
     Prévisions et altitudes Open-Meteo, itinéraire vélo, points d'intérêt et fonds de carte © contributeurs OpenStreetMap, fonds Esri.</div>
   </div>
 </div>
@@ -1146,45 +1147,61 @@
   }
 
   /* ---------- Points d'eau / pizzerias (OpenStreetMap, Overpass) ---------- */
-  const POI_K = { water: { ic: '💧', lab: 'Point d\'eau', col: '#38bdf8' }, cem: { ic: '✝', lab: 'Cimetière', col: '#a78bfa' }, pizza: { ic: '🍕', lab: 'Pizzeria', col: '#fb923c' } };
-  const POI_R = { water: 250, cem: 300, pizza: 500 };
-  const POIVIS = { water: true, cem: true, pizza: true };
+  const POI_K = { water: { ic: '💧', lab: 'Point d\'eau', col: '#38bdf8' }, cem: { ic: '✝', lab: 'Cimetière', col: '#a78bfa' }, pizza: { ic: '🍕', lab: 'Pizzeria', col: '#fb923c' }, bakery: { ic: '🥖', lab: 'Boulangerie', col: '#facc15' } };
+  const POI_R = { water: 250, cem: 300, pizza: 500, bakery: 400 };
+  const POIVIS = { water: true, cem: true, pizza: true, bakery: true };
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   const escH = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  function poiQuery(coords, total) {
-    const step = Math.max(1000, total / 300);
-    const keep = [coords[0]]; let acc = 0;
+  // Découpe la trace en tronçons : une petite requête par boîte englobante (plus légère qu'un « around » géant)
+  function poiChunks(coords, total) {
+    const len = Math.max(12000, total / 12), out = [];
+    let cur = [coords[0]], acc = 0;
+    const flush = () => {
+      let a = 90, b = 180, c = -90, d = -180;
+      cur.forEach((q) => { a = Math.min(a, q[1]); c = Math.max(c, q[1]); b = Math.min(b, q[0]); d = Math.max(d, q[0]); });
+      const dl = 700 / 110540, dn = 700 / (111320 * Math.cos(rad((a + c) / 2)));
+      out.push([a - dl, b - dn, c + dl, d + dn].map((v) => v.toFixed(5)).join(','));
+    };
     for (let i = 1; i < coords.length; i++) {
-      acc += hav(coords[i - 1], coords[i]);
-      if (acc >= step) { keep.push(coords[i]); acc = 0; }
+      acc += hav(coords[i - 1], coords[i]); cur.push(coords[i]);
+      if (acc >= len && i < coords.length - 1) { flush(); cur = [coords[i]]; acc = 0; }
     }
-    const last = coords[coords.length - 1];
-    if (keep[keep.length - 1] !== last) keep.push(last);
-    const ll = keep.map((c) => c[1].toFixed(5) + ',' + c[0].toFixed(5)).join(',');
-    const a = (r) => '(around:' + r + ',' + ll + ')';
+    if (cur.length > 1) flush();
+    return out;
+  }
+  function poiQuery(bb) {
+    const a = '(' + bb + ')';
     return '[out:json][timeout:25];(' +
-      'node["amenity"="drinking_water"]["drinking_water"!="no"]' + a(POI_R.water) + ';' +
-      'node["amenity"="fountain"]["drinking_water"="yes"]' + a(POI_R.water) + ';' +
-      'node["natural"="spring"]["drinking_water"="yes"]' + a(POI_R.water) + ';' +
-      'node["man_made"="water_tap"]["drinking_water"!="no"]' + a(POI_R.water) + ';' +
-      'nwr["landuse"="cemetery"]' + a(POI_R.cem) + ';' +
-      'nwr["amenity"="grave_yard"]' + a(POI_R.cem) + ';' +
-      'nwr["amenity"~"^(restaurant|fast_food)$"]["cuisine"~"pizza"]' + a(POI_R.pizza) + ';' +
-      'nwr["amenity"~"^(restaurant|fast_food)$"]["name"~"pizz",i]' + a(POI_R.pizza) + ';' +
+      'node["amenity"="drinking_water"]["drinking_water"!="no"]' + a + ';' +
+      'node["amenity"="water_point"]["drinking_water"="yes"]' + a + ';' +
+      'node["amenity"="fountain"]["drinking_water"="yes"]' + a + ';' +
+      'node["natural"="spring"]["drinking_water"="yes"]' + a + ';' +
+      'node["man_made"="water_tap"]["drinking_water"!="no"]' + a + ';' +
+      'node["man_made"="water_well"]["drinking_water"="yes"]' + a + ';' +
+      'nwr["landuse"="cemetery"]' + a + ';' +
+      'nwr["amenity"="grave_yard"]' + a + ';' +
+      'nwr["amenity"~"^(restaurant|fast_food)$"]["cuisine"~"pizza"]' + a + ';' +
+      'nwr["amenity"~"^(restaurant|fast_food)$"]["name"~"pizz",i]' + a + ';' +
+      'nwr["shop"="bakery"]' + a + ';' +
       ');out center tags;';
   }
+  let ovStart = 0;
   async function overpass(q) {
     let err;
-    for (const u of OVERPASS) {
-      const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
-      try {
-        const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const j = await r.json();
-        if (!j || !Array.isArray(j.elements)) throw new Error('réponse inattendue');
-        return j.elements;
-      } catch (e) { err = e; } finally { clearTimeout(to); }
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < OVERPASS.length; k++) {
+        const idx = (ovStart + k) % OVERPASS.length, ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
+        try {
+          const r = await fetch(OVERPASS[idx], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const j = await r.json();
+          if (!j || !Array.isArray(j.elements)) throw new Error('réponse inattendue');
+          ovStart = idx;
+          return j.elements;
+        } catch (e) { err = e; } finally { clearTimeout(to); }
+      }
+      await new Promise((ok) => setTimeout(ok, 1500));
     }
     throw err || new Error('Overpass indisponible');
   }
@@ -1203,33 +1220,43 @@
   }
   async function loadPOIs() {
     const ctx = CTX;
-    ctx.poi = { state: 'loading', items: [] };
+    ctx.poi = { state: 'loading', items: [], fail: 0, msg: '' };
+    const P = ctx.poi, seen = new Set(), cum = [0];
+    for (let i = 1; i < ctx.coords.length; i++) cum.push(cum[i - 1] + hav(ctx.coords[i - 1], ctx.coords[i]));
     poiShow();
-    try {
-      const els = await overpass(poiQuery(ctx.coords, ctx.profGo.total));
-      const cum = [0];
-      for (let i = 1; i < ctx.coords.length; i++) cum.push(cum[i - 1] + hav(ctx.coords[i - 1], ctx.coords[i]));
-      const items = [];
-      els.forEach((e) => {
-        const t = e.tags || {}, lat = e.lat != null ? e.lat : e.center && e.center.lat, lon = e.lon != null ? e.lon : e.center && e.center.lon;
-        if (lat == null || lon == null) return;
-        let kind, lab;
-        if (t.landuse === 'cemetery' || t.amenity === 'grave_yard') { if (t.access === 'private' || t.access === 'no') return; kind = 'cem'; lab = 'Cimetière'; }
-        else if (t.amenity === 'drinking_water') { kind = 'water'; lab = 'Eau potable'; }
-        else if (t.amenity === 'fountain') { kind = 'water'; lab = 'Fontaine'; }
-        else if (t.natural === 'spring') { kind = 'water'; lab = 'Source'; }
-        else if (t.man_made === 'water_tap') { kind = 'water'; lab = 'Robinet'; }
-        else if (t.amenity === 'restaurant' || t.amenity === 'fast_food') { kind = 'pizza'; lab = t.amenity === 'fast_food' ? 'Pizza à emporter' : 'Pizzeria'; }
-        else return;
-        const loc = poiLocate(ctx.coords, cum, lat, lon);
-        if (loc.off > POI_R[kind] + 40) return;
-        items.push({ id: e.type + e.id, kind, lab, name: t.name || '', hours: t.opening_hours || '', phone: t.phone || t['contact:phone'] || '', lat, lon, d: loc.d, off: loc.off, bottle: t.bottle === 'yes', seasonal: t.seasonal });
-      });
-      items.sort((a, b) => a.d - b.d);
-      ctx.poi = { state: 'ok', items };
-    } catch (e) {
-      ctx.poi = { state: 'err', items: [] };
+    const chunks = poiChunks(ctx.coords, ctx.profGo.total);
+    let okN = 0;
+    for (const bb of chunks) {
+      if (ctx !== CTX) return;
+      try {
+        const els = await overpass(poiQuery(bb));
+        okN++;
+        els.forEach((e) => {
+          const id = e.type + e.id;
+          if (seen.has(id)) return;
+          seen.add(id);
+          const t = e.tags || {}, lat = e.lat != null ? e.lat : e.center && e.center.lat, lon = e.lon != null ? e.lon : e.center && e.center.lon;
+          if (lat == null || lon == null) return;
+          let kind, lab;
+          if (t.landuse === 'cemetery' || t.amenity === 'grave_yard') { if (t.access === 'private' || t.access === 'no') return; kind = 'cem'; lab = 'Cimetière'; }
+          else if (t.amenity === 'drinking_water') { kind = 'water'; lab = 'Eau potable'; }
+          else if (t.amenity === 'water_point') { kind = 'water'; lab = 'Point d\'eau'; }
+          else if (t.amenity === 'fountain') { kind = 'water'; lab = 'Fontaine'; }
+          else if (t.natural === 'spring') { kind = 'water'; lab = 'Source'; }
+          else if (t.man_made === 'water_tap') { kind = 'water'; lab = 'Robinet'; }
+          else if (t.man_made === 'water_well') { kind = 'water'; lab = 'Puits'; }
+          else if (t.shop === 'bakery') { kind = 'bakery'; lab = 'Boulangerie'; }
+          else if (t.amenity === 'restaurant' || t.amenity === 'fast_food') { kind = 'pizza'; lab = t.amenity === 'fast_food' ? 'Pizza à emporter' : 'Pizzeria'; }
+          else return;
+          const loc = poiLocate(ctx.coords, cum, lat, lon);
+          if (loc.off > POI_R[kind] + 40) return;
+          P.items.push({ id, kind, lab, name: t.name || '', hours: t.opening_hours || '', phone: t.phone || t['contact:phone'] || '', lat, lon, d: loc.d, off: loc.off, seasonal: t.seasonal });
+        });
+        P.items.sort((a, b) => a.d - b.d);
+      } catch (e) { P.fail++; P.msg = (e && e.message) || String(e); }
+      if (ctx === CTX) poiShow();
     }
+    P.state = okN ? 'ok' : 'err';
     if (ctx === CTX) poiShow();
   }
   const poiKm = (it) => (legSel ? CTX.profGo.total - it.d : it.d) / 1000;
@@ -1246,17 +1273,17 @@
   let poiMarkers = {};
   function poiShow() {
     const P = CTX && CTX.poi;
-    const cnt = { water: 0, cem: 0, pizza: 0 };
+    const cnt = { water: 0, cem: 0, pizza: 0, bakery: 0 };
     if (P) P.items.forEach((it) => cnt[it.kind]++);
     $$('.pchip').forEach((b) => {
       const k = b.dataset.k, kd = POI_K[k];
       b.classList.toggle('on', POIVIS[k]);
-      b.textContent = kd.ic + ' ' + (!P || P.state === 'loading' ? '…' : P.state === 'err' ? '?' : cnt[k]);
-      b.title = kd.lab + (P && P.state === 'err' ? ' : chargement impossible, touchez pour réessayer' : '');
+      b.textContent = kd.ic + ' ' + (!P ? '…' : P.state === 'err' ? '?' : cnt[k] + (P.state === 'loading' ? '…' : ''));
+      b.title = kd.lab + (P && P.state === 'err' ? ' : chargement impossible (' + P.msg + '), touchez pour réessayer' : '');
     });
     if (!poiLayer) return;
     poiLayer.clearLayers(); poiMarkers = {};
-    if (!P || P.state !== 'ok') return;
+    if (!P || P.state === 'err') return;
     P.items.forEach((it) => {
       if (!POIVIS[it.kind]) return;
       const ic = L.divIcon({ className: '', html: '<div class="poi-pin" style="--pc:' + POI_K[it.kind].col + '">' + POI_K[it.kind].ic + '</div>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12] });
@@ -1270,9 +1297,12 @@
     let note = 'Données OpenStreetMap, à vérifier sur place. Distances le long du tracé.';
     if (wint) note += ' <b>En hiver, fontaines et robinets sont souvent coupés</b> : emportez de l\'eau.';
     $('#poiNote').innerHTML = note;
-    let items = P && P.state === 'ok' ? P.items.filter((it) => POIVIS[it.kind]) : [];
+    let items = P && P.state !== 'err' ? P.items.filter((it) => POIVIS[it.kind]) : [];
     items = items.slice().sort((a, b) => poiKm(a) - poiKm(b));
-    $('#poiRows').innerHTML = !P || P.state === 'loading' ? '<div class="note">Recherche en cours…</div>' : P.state === 'err' ? '<div class="note">Chargement impossible pour le moment.</div>' : items.length ? items.map((it) => '<button class="prow" data-id="' + escH(it.id) + '"><span class="pi">' + POI_K[it.kind].ic + '</span><span class="pt"><b>' + escH(it.name || it.lab) + '</b><small>' + escH(it.lab) + ' · ' + poiOff(it.off) + (it.kind === 'pizza' && it.hours ? ' · ' + escH(it.hours) : '') + '</small></span><span class="pk">' + poiKm(it).toFixed(1) + ' km</span></button>').join('') : '<div class="note">Rien trouvé sur ce parcours pour les types sélectionnés.</div>';
+    if (P && P.state === 'err') note += '<br><b>Chargement impossible</b> (' + escH(P.msg) + '). Touchez une pastille pour réessayer.';
+    else if (P && P.fail) note += '<br>Résultats partiels : une partie du parcours n\'a pas pu être interrogée.';
+    $('#poiNote').innerHTML = note;
+    $('#poiRows').innerHTML = !P || (P.state === 'loading' && !items.length) ? '<div class="note">Recherche en cours…</div>' : P.state === 'err' ? '' : items.length ? items.map((it) => '<button class="prow" data-id="' + escH(it.id) + '"><span class="pi">' + POI_K[it.kind].ic + '</span><span class="pt"><b>' + escH(it.name || it.lab) + '</b><small>' + escH(it.lab) + ' · ' + poiOff(it.off) + (it.kind === 'pizza' && it.hours ? ' · ' + escH(it.hours) : '') + '</small></span><span class="pk">' + poiKm(it).toFixed(1) + ' km</span></button>').join('') : '<div class="note">Rien trouvé sur ce parcours pour les types sélectionnés.</div>';
     openSheet('#poiSheet');
   }
   document.addEventListener('click', (e) => {
