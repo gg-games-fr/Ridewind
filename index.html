@@ -114,6 +114,20 @@
   .maptools{flex:none;display:flex;gap:8px}
   .maptools .lsb{padding:5px 10px}
   .maptools .lsb .dur{display:none}
+  .poibar{flex:none;display:flex;gap:6px;align-items:center}
+  .pchip{flex:1;min-width:0;border:1px solid var(--line);background:var(--glass);color:var(--mut);border-radius:999px;height:32px;padding:0 6px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pchip.on{color:#fff;border-color:var(--pc);box-shadow:inset 0 0 0 1px var(--pc)}
+  .poibar .tbtn{height:32px;border-radius:999px;font-size:.8rem;padding:0 12px}
+  .poi-pin{width:26px;height:26px;border-radius:50%;background:#0f1722;border:2px solid var(--pc);display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;box-shadow:0 1px 5px rgba(0,0,0,.6)}
+  .poi-pop{font-size:.85rem;line-height:1.35;color:#10202f}
+  .poi-pop b{font-size:.95rem}
+  .poi-pop a{color:#0b6bcb;font-weight:700}
+  .prow{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--glass);color:var(--ink);border-radius:12px;padding:8px 10px;font:inherit;cursor:pointer}
+  .prow .pi{font-size:1.3rem;flex:none}
+  .prow .pt{display:flex;flex-direction:column;min-width:0;flex:1;font-size:.85rem}
+  .prow .pt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .prow .pt small{color:var(--mut)}
+  .prow .pk{font-weight:800;white-space:nowrap}
   #map{flex:1;min-height:120px;border-radius:16px;overflow:hidden;z-index:0;border:1px solid var(--line)}
   #profile{flex:none}
   #profile svg{width:100%;height:auto;display:block;color:var(--ink)}
@@ -313,6 +327,12 @@
     <!-- Carte -->
     <section class="view" id="v-map">
       <div class="maptools"><div class="legsel" id="legselMap"></div><button class="tbtn sq on" id="pfBtn" title="Profil du vent" style="height:auto"><span data-ic="chart" data-sz="20"></span></button></div>
+      <div class="poibar" id="poibar">
+        <button class="pchip on" data-k="water" style="--pc:#38bdf8" title="Points d'eau (fontaines, sources, robinets)">💧 …</button>
+        <button class="pchip on" data-k="cem" style="--pc:#a78bfa" title="Cimetières (robinet d'eau, toilettes)">✝ …</button>
+        <button class="pchip on" data-k="pizza" style="--pc:#fb923c" title="Pizzerias">🍕 …</button>
+        <button class="tbtn" id="poiList" title="Liste des points">Liste</button>
+      </div>
       <div id="map"></div>
       <div id="profile"></div>
     </section>
@@ -381,6 +401,15 @@
 <!-- Commentaire météo -->
 <div class="modal" id="modal"><div class="dlg" id="dlg"></div></div>
 
+<!-- Points d'eau / pizzerias -->
+<div class="sheet" id="poiSheet">
+  <div class="sheet-in">
+    <div class="shead"><h2 id="poiTitle">Sur le parcours</h2><button class="tbtn sq" id="closePoi">✕</button></div>
+    <div class="note" id="poiNote"></div>
+    <div id="poiRows" style="display:flex;flex-direction:column;gap:7px"></div>
+  </div>
+</div>
+
 <!-- Légende / aide -->
 <div class="sheet" id="info">
   <div class="sheet-in">
@@ -392,7 +421,8 @@
     <b>Boussole</b> : flèche rouge = vent (vers où il souffle), flèche bleue = votre cap moyen.<br><br>
     <b>Temps perdu</b> : estimation à puissance constante (cycliste + vélo 85 kg, vent ressenti ≈ 80 % du vent à 10 m, route plate). Ordre de grandeur uniquement, le dénivelé n'est pas pris en compte.<br><br>
     <b>Trace GPX</b> : importez la trace exacte de votre parcours (Garmin Connect, Strava, Komoot…). Elle remplace l'itinéraire calculé : la carte la suit à la lettre, l'altitude vient du fichier s'il en contient, et la météo est relevée en plusieurs points le long du parcours (environ un tous les 12 km).<br><b>Partager vers Ridewind</b> : sur Android (Chrome), installez d'abord l'appli (menu ⋮ → Installer l'application). Ridewind apparaît alors dans le menu « Partager » : partagez un fichier GPX (Garmin Explore, Strava, Komoot, e-mail, Fichiers…) et la trace est chargée toute seule. Garmin Connect ne partage qu'un lien, qui ne peut pas être lu : passez par un fichier GPX.<br><br>
-    Prévisions et altitudes Open-Meteo, itinéraire vélo OpenStreetMap, fonds de carte Esri / OSM.</div>
+    <b>Points d'eau et pizzerias</b> (onglet Carte) : 💧 fontaines, sources, robinets et points d'eau potable, ✝ cimetières (presque toujours un robinet, souvent gratuit, parfois non potable : vérifiez l'affichage), 🍕 pizzerias. Ils viennent d'OpenStreetMap, une base collaborative : certains points manquent ou ont disparu, et les horaires ne sont pas toujours renseignés. L'hiver, beaucoup de fontaines sont coupées. Les points affichés sont à moins de 250 à 500 m du tracé.<br><br>
+    Prévisions et altitudes Open-Meteo, itinéraire vélo, points d'intérêt et fonds de carte © contributeurs OpenStreetMap, fonds Esri.</div>
   </div>
 </div>
 
@@ -815,7 +845,7 @@
     '<g transform="rotate(' + r0(rel) + ')"><line x1="0" y1="-15" x2="0" y2="-10" stroke="' + color + '" stroke-width="3" stroke-linecap="round"/><path d="M0,-5 L-5,-12 L5,-12 Z" fill="' + color + '"/></g></svg>';
 
   /* ---------- État de l'interface ---------- */
-  let map, layer, legSel = 0, LEGS = [], HD = [], BEST = {}, hStart = 7, curView = 'sum', showProfile = true;
+  let map, layer, poiLayer, legSel = 0, LEGS = [], HD = [], BEST = {}, hStart = 7, curView = 'sum', showProfile = true;
 
   function showView(v) {
     curView = v;
@@ -1108,9 +1138,158 @@
       L.polyline(ll, { color: lvl(s.head).c, weight: 6, opacity: .95 }).bindTooltip(fmt(s.t) + ' · ' + (s.head >= 0 ? 'face ' : 'dos ') + Math.abs(r0(s.head)) + ' km/h').addTo(layer);
     });
     CTX.pts.forEach((p, i) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 2, fillColor: i === 0 ? '#4ade80' : i === CTX.pts.length - 1 ? '#f87171' : '#94a3b8', fillOpacity: 1 }).bindTooltip(p.name).addTo(layer));
+    if (!poiLayer) poiLayer = L.layerGroup().addTo(map);
     map.invalidateSize();
     map.fitBounds(all, { padding: [24, 24] });
+    poiShow();
+    if (!CTX.poi) loadPOIs();
   }
+
+  /* ---------- Points d'eau / pizzerias (OpenStreetMap, Overpass) ---------- */
+  const POI_K = { water: { ic: '💧', lab: 'Point d\'eau', col: '#38bdf8' }, cem: { ic: '✝', lab: 'Cimetière', col: '#a78bfa' }, pizza: { ic: '🍕', lab: 'Pizzeria', col: '#fb923c' } };
+  const POI_R = { water: 250, cem: 300, pizza: 500 };
+  const POIVIS = { water: true, cem: true, pizza: true };
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  const escH = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function poiQuery(coords, total) {
+    const step = Math.max(1000, total / 300);
+    const keep = [coords[0]]; let acc = 0;
+    for (let i = 1; i < coords.length; i++) {
+      acc += hav(coords[i - 1], coords[i]);
+      if (acc >= step) { keep.push(coords[i]); acc = 0; }
+    }
+    const last = coords[coords.length - 1];
+    if (keep[keep.length - 1] !== last) keep.push(last);
+    const ll = keep.map((c) => c[1].toFixed(5) + ',' + c[0].toFixed(5)).join(',');
+    const a = (r) => '(around:' + r + ',' + ll + ')';
+    return '[out:json][timeout:25];(' +
+      'node["amenity"="drinking_water"]["drinking_water"!="no"]' + a(POI_R.water) + ';' +
+      'node["amenity"="fountain"]["drinking_water"="yes"]' + a(POI_R.water) + ';' +
+      'node["natural"="spring"]["drinking_water"="yes"]' + a(POI_R.water) + ';' +
+      'node["man_made"="water_tap"]["drinking_water"!="no"]' + a(POI_R.water) + ';' +
+      'nwr["landuse"="cemetery"]' + a(POI_R.cem) + ';' +
+      'nwr["amenity"="grave_yard"]' + a(POI_R.cem) + ';' +
+      'nwr["amenity"~"^(restaurant|fast_food)$"]["cuisine"~"pizza"]' + a(POI_R.pizza) + ';' +
+      'nwr["amenity"~"^(restaurant|fast_food)$"]["name"~"pizz",i]' + a(POI_R.pizza) + ';' +
+      ');out center tags;';
+  }
+  async function overpass(q) {
+    let err;
+    for (const u of OVERPASS) {
+      const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
+      try {
+        const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        if (!j || !Array.isArray(j.elements)) throw new Error('réponse inattendue');
+        return j.elements;
+      } catch (e) { err = e; } finally { clearTimeout(to); }
+    }
+    throw err || new Error('Overpass indisponible');
+  }
+  // Position d'un point par rapport à la trace : km depuis le départ et écart en m
+  function poiLocate(coords, cum, lat, lon) {
+    const k = Math.cos(rad(lat)) * 111320, m = 110540;
+    let best = Infinity, bd = 0;
+    for (let i = 1; i < coords.length; i++) {
+      const ax = (coords[i - 1][0] - lon) * k, ay = (coords[i - 1][1] - lat) * m, bx = (coords[i][0] - lon) * k, by = (coords[i][1] - lat) * m;
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      let t = l2 ? -(ax * dx + ay * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+      const d = Math.hypot(ax + t * dx, ay + t * dy);
+      if (d < best) { best = d; bd = cum[i - 1] + t * (cum[i] - cum[i - 1]); }
+    }
+    return { off: best, d: bd };
+  }
+  async function loadPOIs() {
+    const ctx = CTX;
+    ctx.poi = { state: 'loading', items: [] };
+    poiShow();
+    try {
+      const els = await overpass(poiQuery(ctx.coords, ctx.profGo.total));
+      const cum = [0];
+      for (let i = 1; i < ctx.coords.length; i++) cum.push(cum[i - 1] + hav(ctx.coords[i - 1], ctx.coords[i]));
+      const items = [];
+      els.forEach((e) => {
+        const t = e.tags || {}, lat = e.lat != null ? e.lat : e.center && e.center.lat, lon = e.lon != null ? e.lon : e.center && e.center.lon;
+        if (lat == null || lon == null) return;
+        let kind, lab;
+        if (t.landuse === 'cemetery' || t.amenity === 'grave_yard') { if (t.access === 'private' || t.access === 'no') return; kind = 'cem'; lab = 'Cimetière'; }
+        else if (t.amenity === 'drinking_water') { kind = 'water'; lab = 'Eau potable'; }
+        else if (t.amenity === 'fountain') { kind = 'water'; lab = 'Fontaine'; }
+        else if (t.natural === 'spring') { kind = 'water'; lab = 'Source'; }
+        else if (t.man_made === 'water_tap') { kind = 'water'; lab = 'Robinet'; }
+        else if (t.amenity === 'restaurant' || t.amenity === 'fast_food') { kind = 'pizza'; lab = t.amenity === 'fast_food' ? 'Pizza à emporter' : 'Pizzeria'; }
+        else return;
+        const loc = poiLocate(ctx.coords, cum, lat, lon);
+        if (loc.off > POI_R[kind] + 40) return;
+        items.push({ id: e.type + e.id, kind, lab, name: t.name || '', hours: t.opening_hours || '', phone: t.phone || t['contact:phone'] || '', lat, lon, d: loc.d, off: loc.off, bottle: t.bottle === 'yes', seasonal: t.seasonal });
+      });
+      items.sort((a, b) => a.d - b.d);
+      ctx.poi = { state: 'ok', items };
+    } catch (e) {
+      ctx.poi = { state: 'err', items: [] };
+    }
+    if (ctx === CTX) poiShow();
+  }
+  const poiKm = (it) => (legSel ? CTX.profGo.total - it.d : it.d) / 1000;
+  const poiOff = (m) => (m < 50 ? 'sur le tracé' : 'à ~' + (Math.round(m / 10) * 10) + ' m');
+  function poiPopup(it) {
+    const kd = POI_K[it.kind];
+    let h = '<div class="poi-pop"><b>' + kd.ic + ' ' + escH(it.name || it.lab) + '</b><br>' + escH(it.lab) + ' · km ' + poiKm(it).toFixed(1) + ' · ' + poiOff(it.off);
+    if (it.kind === 'cem') h += '<br>Robinet fréquent, à vérifier (eau parfois non potable).';
+    if (it.kind === 'pizza') h += '<br>' + (it.hours ? 'Horaires : ' + escH(it.hours) : 'Horaires non renseignés') + (it.phone ? '<br>' + escH(it.phone) : '');
+    if (it.kind === 'water' && it.seasonal) h += '<br>Saisonnier';
+    h += '<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=bicycling&destination=' + it.lat + ',' + it.lon + '">Y aller ↗</a></div>';
+    return h;
+  }
+  let poiMarkers = {};
+  function poiShow() {
+    const P = CTX && CTX.poi;
+    const cnt = { water: 0, cem: 0, pizza: 0 };
+    if (P) P.items.forEach((it) => cnt[it.kind]++);
+    $$('.pchip').forEach((b) => {
+      const k = b.dataset.k, kd = POI_K[k];
+      b.classList.toggle('on', POIVIS[k]);
+      b.textContent = kd.ic + ' ' + (!P || P.state === 'loading' ? '…' : P.state === 'err' ? '?' : cnt[k]);
+      b.title = kd.lab + (P && P.state === 'err' ? ' : chargement impossible, touchez pour réessayer' : '');
+    });
+    if (!poiLayer) return;
+    poiLayer.clearLayers(); poiMarkers = {};
+    if (!P || P.state !== 'ok') return;
+    P.items.forEach((it) => {
+      if (!POIVIS[it.kind]) return;
+      const ic = L.divIcon({ className: '', html: '<div class="poi-pin" style="--pc:' + POI_K[it.kind].col + '">' + POI_K[it.kind].ic + '</div>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12] });
+      poiMarkers[it.id] = L.marker([it.lat, it.lon], { icon: ic, riseOnHover: true }).bindPopup(poiPopup(it)).addTo(poiLayer);
+    });
+  }
+  function poiListOpen() {
+    const P = CTX && CTX.poi;
+    const wint = [10, 11, 0, 1, 2].includes(new Date(CTX.date + 'T12:00:00Z').getUTCMonth());
+    $('#poiTitle').textContent = 'Sur le parcours · ' + (legSel ? 'Retour' : 'Aller');
+    let note = 'Données OpenStreetMap, à vérifier sur place. Distances le long du tracé.';
+    if (wint) note += ' <b>En hiver, fontaines et robinets sont souvent coupés</b> : emportez de l\'eau.';
+    $('#poiNote').innerHTML = note;
+    let items = P && P.state === 'ok' ? P.items.filter((it) => POIVIS[it.kind]) : [];
+    items = items.slice().sort((a, b) => poiKm(a) - poiKm(b));
+    $('#poiRows').innerHTML = !P || P.state === 'loading' ? '<div class="note">Recherche en cours…</div>' : P.state === 'err' ? '<div class="note">Chargement impossible pour le moment.</div>' : items.length ? items.map((it) => '<button class="prow" data-id="' + escH(it.id) + '"><span class="pi">' + POI_K[it.kind].ic + '</span><span class="pt"><b>' + escH(it.name || it.lab) + '</b><small>' + escH(it.lab) + ' · ' + poiOff(it.off) + (it.kind === 'pizza' && it.hours ? ' · ' + escH(it.hours) : '') + '</small></span><span class="pk">' + poiKm(it).toFixed(1) + ' km</span></button>').join('') : '<div class="note">Rien trouvé sur ce parcours pour les types sélectionnés.</div>';
+    openSheet('#poiSheet');
+  }
+  document.addEventListener('click', (e) => {
+    const c = e.target.closest('.pchip');
+    if (c) {
+      if (CTX && CTX.poi && CTX.poi.state === 'err') { CTX.poi = null; loadPOIs(); return; }
+      POIVIS[c.dataset.k] = !POIVIS[c.dataset.k]; poiShow(); return;
+    }
+    if (e.target.closest('#poiList')) { if (CTX) poiListOpen(); return; }
+    const row = e.target.closest('.prow');
+    if (row) {
+      closeSheet('#poiSheet');
+      const m = poiMarkers[row.dataset.id];
+      if (m && map) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 15)); m.openPopup(); }
+    }
+  });
+  $('#closePoi').addEventListener('click', () => closeSheet('#poiSheet'));
 
   function render() {
     if (!CTX) return;
@@ -1359,7 +1538,7 @@
       setStatus('Prévisions de vent et relevé d\'altitude…');
       const [wx, el] = await Promise.all([getWeather(route.coords, profGo.total, date), Promise.resolve(GPX && elevFromGPX(GPX)).then((e) => e || getElevation(route.coords))]);
       const elBack = el ? { d: el.d.map((d) => profGo.total - d).reverse(), z: el.z.slice().reverse() } : null;
-      CTX = { pts, routed: route.routed, profGo, profBack, W: wx, date, elevGo: el, elevBack: elBack };
+      CTX = { pts, coords: route.coords, routed: route.routed, profGo, profBack, W: wx, date, elevGo: el, elevBack: elBack };
       try { localStorage.setItem('ventvelo', JSON.stringify({ pts: GPX ? undefined : pts, t1: $('#t1').value, t2: $('#t2').value, speed: $('#speed').value, rt: $('#roundtrip').checked })); } catch (e) { /* ignoré */ }
       setStatus('');
       legSel = 0;
