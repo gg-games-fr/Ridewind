@@ -10,7 +10,7 @@ Application web (un seul `index.html`) pour savoir quel vent tu auras sur tes so
 - **Vent** et **Météo** : tableau heure par heure, pour choisir la meilleure heure de départ.
 - **Carte** : itinéraire coloré selon le vent de face.
 - **Pneus** : pression conseillée avant / arrière selon ton poids, la largeur des pneus, tubeless ou chambre à air, confort ou performance, et la météo de ta sortie (route sèche, humide ou mouillée), avec l'explication des valeurs.
-- **Carte, points d'eau et pizzerias** : 💧 fontaines, sources, robinets, ✝ cimetières, 🍕 pizzerias, 🍞 boulangeries à moins de 250 à 500 m du tracé, avec le km sur le parcours, l'écart, les horaires quand ils existent et un lien « Y aller ». Données OpenStreetMap (les mêmes que Don't die dry) via Overpass, interrogées par tronçons de ~12 km avec 3 serveurs interrogés en parallèle, résultats gardés 7 jours sur l'appareil (chargées à l'ouverture de la carte, peuvent être lentes ou incomplètes ; fontaines souvent coupées l'hiver).
+- **Carte, points d'eau et pizzerias** : 💧 fontaines, sources, robinets, ✝ cimetières, 🍕 pizzerias, 🍞 boulangeries à moins de 250 à 500 m du tracé, avec le km sur le parcours, l'écart, les horaires quand ils existent et un lien « Y aller ». Données OpenStreetMap (les mêmes que Don't die dry) via Overpass, interrogées par tronçons de ~12 km avec 3 serveurs interrogés en parallèle, résultats gardés 7 jours sur l'appareil (chargées dès le calcul de la sortie, 3 tronçons en parallèle, peuvent être lentes ou incomplètes ; fontaines souvent coupées l'hiver).
 
 ## Partager un GPX vers Ridewind (Android)
 

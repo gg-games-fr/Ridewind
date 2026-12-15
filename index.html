@@ -1196,7 +1196,7 @@
         if (done || started >= n) return;
         const u = OVERPASS[started++], ac = new AbortController();
         acs.push(ac); timers.push(setTimeout(() => ac.abort(), 30000));
-        timers.push(setTimeout(launch, 4000));
+        timers.push(setTimeout(launch, 1500));
         try {
           const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
           if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1244,7 +1244,8 @@
     poiShow();
     const chunks = poiChunks(ctx.coords, ctx.profGo.total);
     let okN = 0;
-    for (const bb of chunks) {
+    P.total = chunks.length; P.done = 0;
+    const doChunk = async (bb) => {
       if (ctx !== CTX) return;
       try {
         const els = await overpass(poiQuery(bb));
@@ -1272,8 +1273,12 @@
         });
         P.items.sort((a, b) => a.d - b.d);
       } catch (e) { P.fail++; P.msg = (e && e.message) || String(e); }
+      P.done++;
       if (ctx === CTX) poiShow();
-    }
+    };
+    let nx = 0;
+    await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, async () => { while (nx < chunks.length) await doChunk(chunks[nx++]); }));
+    if (ctx !== CTX) return;
     P.state = okN ? 'ok' : 'err';
     if (okN && !P.fail) {
       try {
@@ -1306,6 +1311,8 @@
       b.textContent = kd.ic + ' ' + (!P ? '…' : P.state === 'err' ? '?' : cnt[k] + (P.state === 'loading' ? '…' : ''));
       b.title = kd.lab + (P && P.state === 'err' ? ' : chargement impossible (' + P.msg + '), touchez pour réessayer' : '');
     });
+    const lb = $('#poiList');
+    if (lb) lb.textContent = P && P.state === 'loading' && P.total ? '⏳ ' + P.done + '/' + P.total : 'Liste';
     if (!poiLayer) return;
     poiLayer.clearLayers(); poiMarkers = {};
     if (!P || P.state === 'err') return;
@@ -1596,6 +1603,7 @@
       CTX = { pts, coords: route.coords, routed: route.routed, profGo, profBack, W: wx, date, elevGo: el, elevBack: elBack };
       try { localStorage.setItem('ventvelo', JSON.stringify({ pts: GPX ? undefined : pts, t1: $('#t1').value, t2: $('#t2').value, speed: $('#speed').value, rt: $('#roundtrip').checked })); } catch (e) { /* ignoré */ }
       setStatus('');
+      loadPOIs();
       legSel = 0;
       hStart = (+($('#t1').value || '09:00').slice(0, 2)) - 1;
       showView('sum');
