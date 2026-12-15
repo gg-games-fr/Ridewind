@@ -331,7 +331,7 @@
         <button class="pchip on" data-k="water" style="--pc:#38bdf8" title="Points d'eau (fontaines, sources, robinets)">💧 …</button>
         <button class="pchip on" data-k="cem" style="--pc:#a78bfa" title="Cimetières (robinet d'eau, toilettes)">✝ …</button>
         <button class="pchip on" data-k="pizza" style="--pc:#fb923c" title="Pizzerias">🍕 …</button>
-        <button class="pchip on" data-k="bakery" style="--pc:#facc15" title="Boulangeries">🥖 …</button>
+        <button class="pchip on" data-k="bakery" style="--pc:#facc15" title="Boulangeries">🍞 …</button>
         <button class="tbtn" id="poiList" title="Liste des points">Liste</button>
       </div>
       <div id="map"></div>
@@ -422,7 +422,7 @@
     <b>Boussole</b> : flèche rouge = vent (vers où il souffle), flèche bleue = votre cap moyen.<br><br>
     <b>Temps perdu</b> : estimation à puissance constante (cycliste + vélo 85 kg, vent ressenti ≈ 80 % du vent à 10 m, route plate). Ordre de grandeur uniquement, le dénivelé n'est pas pris en compte.<br><br>
     <b>Trace GPX</b> : importez la trace exacte de votre parcours (Garmin Connect, Strava, Komoot…). Elle remplace l'itinéraire calculé : la carte la suit à la lettre, l'altitude vient du fichier s'il en contient, et la météo est relevée en plusieurs points le long du parcours (environ un tous les 12 km).<br><b>Partager vers Ridewind</b> : sur Android (Chrome), installez d'abord l'appli (menu ⋮ → Installer l'application). Ridewind apparaît alors dans le menu « Partager » : partagez un fichier GPX (Garmin Explore, Strava, Komoot, e-mail, Fichiers…) et la trace est chargée toute seule. Garmin Connect ne partage qu'un lien, qui ne peut pas être lu : passez par un fichier GPX.<br><br>
-    <b>Points d'eau et pizzerias</b> (onglet Carte) : 💧 fontaines, sources, robinets et points d'eau potable, ✝ cimetières (presque toujours un robinet, souvent gratuit, parfois non potable : vérifiez l'affichage), 🍕 pizzerias, 🥖 boulangeries. Ils viennent d'OpenStreetMap, une base collaborative : certains points manquent ou ont disparu, et les horaires ne sont pas toujours renseignés. L'hiver, beaucoup de fontaines sont coupées. Les points affichés sont à moins de 250 à 500 m du tracé. Les données sont les mêmes que celles de l'appli Don't die dry (OpenStreetMap).<br><br>
+    <b>Points d'eau et pizzerias</b> (onglet Carte) : 💧 fontaines, sources, robinets et points d'eau potable, ✝ cimetières (presque toujours un robinet, souvent gratuit, parfois non potable : vérifiez l'affichage), 🍕 pizzerias, 🍞 boulangeries. Ils viennent d'OpenStreetMap, une base collaborative : certains points manquent ou ont disparu, et les horaires ne sont pas toujours renseignés. L'hiver, beaucoup de fontaines sont coupées. Les points affichés sont à moins de 250 à 500 m du tracé. Les données sont les mêmes que celles de l'appli Don't die dry (OpenStreetMap).<br><br>
     Prévisions et altitudes Open-Meteo, itinéraire vélo, points d'intérêt et fonds de carte © contributeurs OpenStreetMap, fonds Esri.</div>
   </div>
 </div>
@@ -1147,7 +1147,7 @@
   }
 
   /* ---------- Points d'eau / pizzerias (OpenStreetMap, Overpass) ---------- */
-  const POI_K = { water: { ic: '💧', lab: 'Point d\'eau', col: '#38bdf8' }, cem: { ic: '✝', lab: 'Cimetière', col: '#a78bfa' }, pizza: { ic: '🍕', lab: 'Pizzeria', col: '#fb923c' }, bakery: { ic: '🥖', lab: 'Boulangerie', col: '#facc15' } };
+  const POI_K = { water: { ic: '💧', lab: 'Point d\'eau', col: '#38bdf8' }, cem: { ic: '✝', lab: 'Cimetière', col: '#a78bfa' }, pizza: { ic: '🍕', lab: 'Pizzeria', col: '#fb923c' }, bakery: { ic: '🍞', lab: 'Boulangerie', col: '#facc15' } };
   const POI_R = { water: 250, cem: 300, pizza: 500, bakery: 400 };
   const POIVIS = { water: true, cem: true, pizza: true, bakery: true };
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -1186,22 +1186,35 @@
       'nwr["shop"="bakery"]' + a + ';' +
       ');out center tags;';
   }
-  let ovStart = 0;
-  async function overpass(q) {
-    let err;
-    for (let pass = 0; pass < 2; pass++) {
-      for (let k = 0; k < OVERPASS.length; k++) {
-        const idx = (ovStart + k) % OVERPASS.length, ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
+  // Requête « en course » : le 1er serveur part tout de suite, le suivant dès qu'un échec survient ou après 4 s ; le premier qui répond gagne
+  function overpassOnce(q) {
+    return new Promise((resolve, reject) => {
+      const acs = [], timers = [], n = OVERPASS.length;
+      let done = false, fails = 0, started = 0, lastErr;
+      const stop = (fn, v) => { if (done) return; done = true; acs.forEach((a) => a.abort()); timers.forEach(clearTimeout); fn(v); };
+      const launch = async () => {
+        if (done || started >= n) return;
+        const u = OVERPASS[started++], ac = new AbortController();
+        acs.push(ac); timers.push(setTimeout(() => ac.abort(), 30000));
+        timers.push(setTimeout(launch, 4000));
         try {
-          const r = await fetch(OVERPASS[idx], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
+          const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const j = await r.json();
           if (!j || !Array.isArray(j.elements)) throw new Error('réponse inattendue');
-          ovStart = idx;
-          return j.elements;
-        } catch (e) { err = e; } finally { clearTimeout(to); }
-      }
-      await new Promise((ok) => setTimeout(ok, 1500));
+          stop(resolve, j.elements);
+        } catch (e) {
+          lastErr = e; fails++;
+          if (fails >= n) stop(reject, lastErr); else launch();
+        }
+      };
+      launch();
+    });
+  }
+  async function overpass(q) {
+    let err;
+    for (let pass = 0; pass < 3; pass++) {
+      try { return await overpassOnce(q); } catch (e) { err = e; await new Promise((ok) => setTimeout(ok, 2000)); }
     }
     throw err || new Error('Overpass indisponible');
   }
@@ -1222,6 +1235,11 @@
     const ctx = CTX;
     ctx.poi = { state: 'loading', items: [], fail: 0, msg: '' };
     const P = ctx.poi, seen = new Set(), cum = [0];
+    const ck = 'ventvelo_poi_' + ctx.coords.length + '_' + ctx.coords[0].map((v) => v.toFixed(3)).join('_') + '_' + ctx.coords[ctx.coords.length - 1].map((v) => v.toFixed(3)).join('_') + '_' + Math.round(ctx.profGo.total / 100);
+    try {
+      const c = JSON.parse(localStorage.getItem(ck) || 'null');
+      if (c && Date.now() - c.t < 7 * 864e5 && Array.isArray(c.items)) { P.items = c.items; P.state = 'ok'; poiShow(); return; }
+    } catch (e) { /* ignoré */ }
     for (let i = 1; i < ctx.coords.length; i++) cum.push(cum[i - 1] + hav(ctx.coords[i - 1], ctx.coords[i]));
     poiShow();
     const chunks = poiChunks(ctx.coords, ctx.profGo.total);
@@ -1257,7 +1275,14 @@
       if (ctx === CTX) poiShow();
     }
     P.state = okN ? 'ok' : 'err';
+    if (okN && !P.fail) {
+      try {
+        Object.keys(localStorage).filter((k) => k.indexOf('ventvelo_poi_') === 0 && k !== ck).sort().slice(0, -4).forEach((k) => localStorage.removeItem(k));
+        localStorage.setItem(ck, JSON.stringify({ t: Date.now(), items: P.items }));
+      } catch (e) { /* ignoré */ }
+    }
     if (ctx === CTX) poiShow();
+    if (P.state === 'err' && !ctx.poiRetried) { ctx.poiRetried = true; setTimeout(() => { if (ctx === CTX && ctx.poi === P && P.state === 'err') { ctx.poi = null; loadPOIs(); } }, 6000); }
   }
   const poiKm = (it) => (legSel ? CTX.profGo.total - it.d : it.d) / 1000;
   const poiOff = (m) => (m < 50 ? 'sur le tracé' : 'à ~' + (Math.round(m / 10) * 10) + ' m');
