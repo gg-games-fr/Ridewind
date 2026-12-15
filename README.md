@@ -12,6 +12,17 @@ Application web (un seul `index.html`) pour savoir quel vent tu auras sur tes so
 - **Pneus** : pression conseillée avant / arrière selon ton poids, la largeur des pneus, tubeless ou chambre à air, confort ou performance, et la météo de ta sortie (route sèche, humide ou mouillée), avec l'explication des valeurs.
 - **Carte, points d'eau et pizzerias** : 💧 fontaines, sources, robinets, ✝ cimetières, 🍕 pizzerias, 🍞 boulangeries à moins de 250 à 500 m du tracé, avec le km sur le parcours, l'écart, les horaires quand ils existent et un lien « Y aller ». Données OpenStreetMap (les mêmes que Don't die dry) via Overpass, interrogées par tronçons de ~12 km avec 3 serveurs interrogés en parallèle, résultats gardés 7 jours sur l'appareil (chargées dès le calcul de la sortie, 3 tronçons en parallèle, peuvent être lentes ou incomplètes ; fontaines souvent coupées l'hiver).
 
+## Base préchargée des points d'intérêt (recommandé)
+
+Interroger les serveurs publics d'OpenStreetMap depuis le téléphone est lent et parfois en échec. Le dépôt contient donc de quoi **préparer les données une fois pour toutes** : un script (`tools/build_poi.py`) télécharge les fontaines, sources, robinets, cimetières, pizzerias et boulangeries et les range en petits fichiers (`data/poi/`) servis par ton propre site. Ils s'affichent alors instantanément, et sont gardés sur le téléphone (hors-ligne aussi).
+
+1. Mets à la racine du dépôt les dossiers `tools/` et `.github/` (le dossier `.github/workflows/poi.yml` est caché : sur le site GitHub, utilise **Add file → Create new file**, tape `.github/workflows/poi.yml` comme nom et colle le contenu).
+2. **Settings → Actions → General → Workflow permissions** : choisis *Read and write permissions*, puis enregistre.
+3. Onglet **Actions → Données points d'intérêt → Run workflow**. Par défaut : France métropolitaine (environ 1 à 2 h). Pour aller plus vite, remplace la zone par `sud,ouest,nord,est`, par exemple Nouvelle-Aquitaine : `42.7,-2.1,47.2,2.6`.
+4. Quand c'est terminé, un dossier `data/poi/` apparaît dans le dépôt et le site se met à jour en une ou deux minutes. La mise à jour se refait toute seule le 1er de chaque mois.
+
+Tant que cette base n'existe pas (ou hors zone couverte), l'appli interroge OpenStreetMap en direct.
+
 ## Partager un GPX vers Ridewind (Android)
 
 1. Ouvre le site dans **Chrome** et installe-le : menu ⋮ → **Installer l'application**.

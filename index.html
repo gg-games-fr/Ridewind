@@ -422,7 +422,7 @@
     <b>Boussole</b> : flèche rouge = vent (vers où il souffle), flèche bleue = votre cap moyen.<br><br>
     <b>Temps perdu</b> : estimation à puissance constante (cycliste + vélo 85 kg, vent ressenti ≈ 80 % du vent à 10 m, route plate). Ordre de grandeur uniquement, le dénivelé n'est pas pris en compte.<br><br>
     <b>Trace GPX</b> : importez la trace exacte de votre parcours (Garmin Connect, Strava, Komoot…). Elle remplace l'itinéraire calculé : la carte la suit à la lettre, l'altitude vient du fichier s'il en contient, et la météo est relevée en plusieurs points le long du parcours (environ un tous les 12 km).<br><b>Partager vers Ridewind</b> : sur Android (Chrome), installez d'abord l'appli (menu ⋮ → Installer l'application). Ridewind apparaît alors dans le menu « Partager » : partagez un fichier GPX (Garmin Explore, Strava, Komoot, e-mail, Fichiers…) et la trace est chargée toute seule. Garmin Connect ne partage qu'un lien, qui ne peut pas être lu : passez par un fichier GPX.<br><br>
-    <b>Points d'eau et pizzerias</b> (onglet Carte) : 💧 fontaines, sources, robinets et points d'eau potable, ✝ cimetières (presque toujours un robinet, souvent gratuit, parfois non potable : vérifiez l'affichage), 🍕 pizzerias, 🍞 boulangeries. Ils viennent d'OpenStreetMap, une base collaborative : certains points manquent ou ont disparu, et les horaires ne sont pas toujours renseignés. L'hiver, beaucoup de fontaines sont coupées. Les points affichés sont à moins de 250 à 500 m du tracé. Les données sont les mêmes que celles de l'appli Don't die dry (OpenStreetMap).<br><br>
+    <b>Points d'eau et pizzerias</b> (onglet Carte) : 💧 fontaines, sources, robinets et points d'eau potable, ✝ cimetières (presque toujours un robinet, souvent gratuit, parfois non potable : vérifiez l'affichage), 🍕 pizzerias, 🍞 boulangeries. Ils viennent d'OpenStreetMap, une base collaborative : certains points manquent ou ont disparu, et les horaires ne sont pas toujours renseignés. L'hiver, beaucoup de fontaines sont coupées. Les points affichés sont à moins de 250 à 500 m du tracé. Les données sont les mêmes que celles de l'appli Don't die dry (OpenStreetMap). Une fois la base préchargée générée sur GitHub (voir README), les points s'affichent instantanément et restent disponibles sans réseau.<br><br>
     Prévisions et altitudes Open-Meteo, itinéraire vélo, points d'intérêt et fonds de carte © contributeurs OpenStreetMap, fonds Esri.</div>
   </div>
 </div>
@@ -1231,6 +1231,52 @@
     }
     return { off: best, d: bd };
   }
+  /* Données préchargées (tuiles de 0,5° générées depuis OpenStreetMap, servies par le site lui-même : rapides, hors-ligne) */
+  const PK = { w: ['water', 'Eau potable'], f: ['water', 'Fontaine'], s: ['water', 'Source'], t: ['water', 'Robinet'], p: ['water', 'Point d\'eau'], u: ['water', 'Puits'], c: ['cem', 'Cimetière'], z: ['pizza', 'Pizzeria'], y: ['pizza', 'Pizza à emporter'], b: ['bakery', 'Boulangerie'] };
+  let POI_META;
+  function poiMeta() {
+    if (!POI_META) POI_META = fetch('data/poi/meta.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    return POI_META;
+  }
+  async function staticPOIs(ctx, cum) {
+    const meta = await poiMeta();
+    if (!meta || !meta.tiles) return null;
+    const T = meta.tile || 0.5, co = ctx.coords;
+    // sommets espacés d'au moins ~150 m pour un premier tri rapide
+    const cv = [co[0]]; let acc = 0;
+    for (let i = 1; i < co.length; i++) { acc += hav(co[i - 1], co[i]); if (acc >= 150) { cv.push(co[i]); acc = 0; } }
+    cv.push(co[co.length - 1]);
+    let a = 90, b = 180, c = -90, d = -180;
+    co.forEach((q) => { a = Math.min(a, q[1]); c = Math.max(c, q[1]); b = Math.min(b, q[0]); d = Math.max(d, q[0]); });
+    const mg = 0.012, ids = [];
+    for (let iy = Math.floor((a - mg) / T); iy <= Math.floor((c + mg) / T); iy++) {
+      for (let ix = Math.floor((b - mg) / T); ix <= Math.floor((d + mg) / T); ix++) {
+        const id = iy + '_' + ix;
+        // tuile réellement traversée par la trace ?
+        if (!cv.some((q) => q[1] >= iy * T - mg && q[1] < (iy + 1) * T + mg && q[0] >= ix * T - mg && q[0] < (ix + 1) * T + mg)) continue;
+        if (!(id in meta.tiles)) return null;          // zone non couverte : repli sur Overpass
+        if (meta.tiles[id] > 0) ids.push(id);
+      }
+    }
+    const tiles = await Promise.all(ids.map((id) => fetch('data/poi/' + id + '.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })));
+    const kk = Math.cos(rad((a + c) / 2)) * 111320, mm = 110540, items = [];
+    tiles.forEach((arr, ti) => arr.forEach((q, qi) => {
+      const kd = PK[q[0]]; if (!kd) return;
+      const lat = q[1], lon = q[2], R = POI_R[kd[0]] + 200;
+      if (lat < a - 0.01 || lat > c + 0.01 || lon < b - 0.015 || lon > d + 0.015) return;
+      let near = false;
+      for (let i = 0; i < cv.length; i++) {
+        const dx = (cv[i][0] - lon) * kk, dy = (cv[i][1] - lat) * mm;
+        if (dx * dx + dy * dy <= R * R) { near = true; break; }
+      }
+      if (!near) return;
+      const loc = poiLocate(co, cum, lat, lon);
+      if (loc.off > POI_R[kd[0]] + 40) return;
+      items.push({ id: 's' + ids[ti] + '_' + qi, kind: kd[0], lab: kd[1], name: q[3] || '', hours: q[4] || '', phone: '', lat, lon, d: loc.d, off: loc.off });
+    }));
+    items.sort((x, y) => x.d - y.d);
+    return { items, date: meta.generated };
+  }
   async function loadPOIs() {
     const ctx = CTX;
     ctx.poi = { state: 'loading', items: [], fail: 0, msg: '' };
@@ -1238,12 +1284,18 @@
     const ck = 'ventvelo_poi_' + ctx.coords.length + '_' + ctx.coords[0].map((v) => v.toFixed(3)).join('_') + '_' + ctx.coords[ctx.coords.length - 1].map((v) => v.toFixed(3)).join('_') + '_' + Math.round(ctx.profGo.total / 100);
     try {
       const c = JSON.parse(localStorage.getItem(ck) || 'null');
-      if (c && Date.now() - c.t < 7 * 864e5 && Array.isArray(c.items)) { P.items = c.items; P.state = 'ok'; poiShow(); return; }
+      if (c && Date.now() - c.t < 7 * 864e5 && Array.isArray(c.items)) { P.items = c.items; P.state = 'ok'; P.src = 'enregistré sur l\'appareil'; poiShow(); return; }
     } catch (e) { /* ignoré */ }
     for (let i = 1; i < ctx.coords.length; i++) cum.push(cum[i - 1] + hav(ctx.coords[i - 1], ctx.coords[i]));
     poiShow();
     const chunks = poiChunks(ctx.coords, ctx.profGo.total);
     let okN = 0;
+    try {
+      const st = await staticPOIs(ctx, cum);
+      if (ctx !== CTX) return;
+      if (st) { P.items = st.items; P.state = 'ok'; P.src = 'base préchargée du ' + st.date.split('-').reverse().join('/'); poiShow(); return; }
+    } catch (e) { /* repli sur Overpass */ }
+    P.src = 'en direct';
     P.total = chunks.length; P.done = 0;
     const doChunk = async (bb) => {
       if (ctx !== CTX) return;
@@ -1326,7 +1378,7 @@
     const P = CTX && CTX.poi;
     const wint = [10, 11, 0, 1, 2].includes(new Date(CTX.date + 'T12:00:00Z').getUTCMonth());
     $('#poiTitle').textContent = 'Sur le parcours · ' + (legSel ? 'Retour' : 'Aller');
-    let note = 'Données OpenStreetMap, à vérifier sur place. Distances le long du tracé.';
+    let note = 'Données OpenStreetMap' + (P && P.src ? ' (' + escH(P.src) + ')' : '') + ', à vérifier sur place. Distances le long du tracé.';
     if (wint) note += ' <b>En hiver, fontaines et robinets sont souvent coupés</b> : emportez de l\'eau.';
     $('#poiNote').innerHTML = note;
     let items = P && P.state !== 'err' ? P.items.filter((it) => POIVIS[it.kind]) : [];
