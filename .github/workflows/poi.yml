@@ -1,0 +1,32 @@
+name: Données points d'intérêt
+
+on:
+  workflow_dispatch:
+    inputs:
+      bbox:
+        description: "Zone : sud,ouest,nord,est (par défaut la France métropolitaine)"
+        default: "41.2,-5.3,51.2,9.7"
+  schedule:
+    - cron: "0 3 1 * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Télécharger les points depuis OpenStreetMap
+        run: python build_poi.py data/poi "${{ github.event.inputs.bbox || '41.2,-5.3,51.2,9.7' }}"
+      - name: Enregistrer dans le dépôt
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data/poi
+          git commit -m "Mise à jour des points d'intérêt" || exit 0
+          git push
